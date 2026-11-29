@@ -3,6 +3,7 @@ package listunreleasedchanges
 import (
 	"context"
 
+	"trip2g/internal/appreq"
 	"trip2g/internal/db"
 	"trip2g/internal/graph/model"
 	appmodel "trip2g/internal/model"
@@ -15,7 +16,14 @@ type Env interface {
 }
 
 // Resolve returns notes diverging between the live release and latest edited versions.
+// It belongs to the release lane with pushNotes and createRelease, so a scoped
+// token is refused rather than filtered.
 func Resolve(ctx context.Context, env Env, filter model.NoteChangesFilter) ([]*model.UnreleasedChange, error) {
+	err := appreq.RequireUnscoped(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	liveRows, err := env.AllLiveNotes(ctx)
 	if err != nil {
 		return nil, err

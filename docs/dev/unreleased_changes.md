@@ -183,7 +183,9 @@ Then `make gqlgen` to regenerate.
 ### 4. Resolvers (`internal/graph/schema.resolvers.go` + new file)
 
 - `Query.UnreleasedChanges` — auth check via `checkapikey.Resolve(ctx, env, "unreleased_changes")`,
-  call `getunreleasedchanges.Resolve`, wrap in connection.
+  call `getunreleasedchanges.Resolve`, wrap in connection. `listunreleasedchanges.Resolve`
+  refuses a scoped webhook token (`appreq.RequireUnscoped`), like `pushNotes`: the release
+  lane carries full note content and has no read-pattern filter.
 - `UnreleasedChange.UnifiedDiff` — compute via `go-diff` on `oldContent`/`newContent`.
 - `UnreleasedChange.WordDiff` — format the same diff as inline markers.
 - `UnreleasedChange.Stats` is computed eagerly in `Resolve` (cheap, part of the diff result).
