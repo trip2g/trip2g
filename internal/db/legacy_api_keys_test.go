@@ -53,4 +53,3 @@ func TestSetupHashesAPIKeysStoredInPlaintext(t *testing.T) {
 
 	require.Equal(t, map[int64]string{1: sha256Hex(legacy), 2: hashed}, values)
 }
-
