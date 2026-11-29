@@ -3024,7 +3024,7 @@ func (r *noteQueryRowResolver) Note(ctx context.Context, obj *model.NoteQueryRow
 
 // ChangedHTMLSelectors is the resolver for the changedHtmlSelectors field.
 func (r *noteUpsertEventResolver) ChangedHTMLSelectors(ctx context.Context, obj *model.NoteUpsertEvent) ([]string, error) {
-	return calculatechangeselectors.Resolve(ctx, r.DefaultEnv, obj.PathID)
+	return calculatechangeselectors.Resolve(ctx, r.env(ctx), obj.PathID)
 }
 
 // Content is the resolver for the content field.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html/template"
 
 	"trip2g/internal/appreq"
 	"trip2g/internal/case/checkapikey"
@@ -42,16 +43,22 @@ type noteChangesViewsEnv interface {
 }
 
 func noteChangesViews(ctx context.Context, env noteChangesViewsEnv, access noteChangesAccess) *appmodel.NoteViews {
-	if access == noteChangesReleased && !env.SiteConfig(ctx).ShowDraftVersions {
+	if seesLiveVersions(ctx, env, access) {
 		return env.LiveNoteViews()
 	}
 	return env.LatestNoteViews()
 }
 
+func seesLiveVersions(ctx context.Context, env noteChangesViewsEnv, access noteChangesAccess) bool {
+	return access == noteChangesReleased && !env.SiteConfig(ctx).ShowDraftVersions
+}
+
 // subscriberNoteViewsEnv is the request env of a noteChanges subscription. Every
 // field resolved under an event that looks up other notes (inLinks, the
 // embeds stripped from html, url) asks LatestNoteViews, so it answers with the
-// versions this subscriber is sent.
+// versions this subscriber is sent. changedHtmlSelectors diffs the previous
+// latest HTML, which only keeps latest history, so a subscriber sent live
+// versions gets none.
 type subscriberNoteViewsEnv struct {
 	Env
 	access noteChangesAccess
@@ -59,6 +66,13 @@ type subscriberNoteViewsEnv struct {
 
 func (e subscriberNoteViewsEnv) LatestNoteViews() *appmodel.NoteViews {
 	return noteChangesViews(context.Background(), e.Env, e.access)
+}
+
+func (e subscriberNoteViewsEnv) PreviousLatestNoteHTML(pathID int64) (template.HTML, bool) {
+	if seesLiveVersions(context.Background(), e.Env, e.access) {
+		return "", false
+	}
+	return e.Env.PreviousLatestNoteHTML(pathID)
 }
 
 func scopeRequestNoteViews(ctx context.Context, access noteChangesAccess) error {

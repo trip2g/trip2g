@@ -2,6 +2,7 @@ package graph
 
 import (
 	"context"
+	"html/template"
 	"testing"
 	"time"
 
@@ -204,4 +205,69 @@ func TestNoteChangesBacklinksGiveAnAdminTheLatestVersion(t *testing.T) {
 		"a/linker.md":    "linker draft secret",
 		"a/draftonly.md": "never released linker",
 	}, backlinkContents(t, ctx, items))
+}
+
+type selectorsEnv struct {
+	memberViewsEnv
+}
+
+func (e *selectorsEnv) PreviousLatestNoteHTML(_ int64) (template.HTML, bool) {
+	return "<p>same</p><p>old draft</p>", true
+}
+
+func changedSelectorsFor(t *testing.T, token *usertoken.Data, showDrafts bool) []string {
+	t.Helper()
+
+	note := noteWithContent(1, 11, "a/target.md", "draft")
+	note.HTML = "<p>same</p><p>new draft</p>"
+	live := noteWithContent(1, 10, "a/target.md", "released")
+	live.HTML = "<p>same</p><p>old draft</p>"
+
+	bus := notebus.New(&logger.DummyLogger{})
+	env := &selectorsEnv{memberViewsEnv{
+		noteChangesLeakEnv: noteChangesLeakEnv{bus: bus, nvs: aclNvs(note)},
+		token:              token,
+		live:               aclNvs(live),
+		showDrafts:         showDrafts,
+	}}
+	r := &Resolver{DefaultEnv: env}
+
+	base, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	values := authCtx(token, nil)
+	req, err := appreq.FromCtx(values)
+	require.NoError(t, err)
+	req.Env = env
+	ctx := &cancelableAuthCtx{Context: base, values: values}
+
+	ch, err := (&subscriptionResolver{r}).NoteChanges(ctx, model.NoteChangesFilter{IncludePatterns: []string{"**"}})
+	require.NoError(t, err)
+
+	bus.Publish(notebus.Batch{Changes: []notebus.Change{{PathID: 1, Path: "a/target.md", Event: "update"}}})
+
+	var payload *model.NoteChangesSubscriptionPayload
+	select {
+	case payload = <-ch:
+	case <-time.After(time.Second):
+		t.Fatal("no event")
+	}
+
+	ev, ok := payload.Changes[0].(model.NoteUpsertEvent)
+	require.True(t, ok)
+
+	selectors, err := (&noteUpsertEventResolver{r}).ChangedHTMLSelectors(ctx, &ev)
+	require.NoError(t, err)
+	return selectors
+}
+
+func TestNoteChangesGiveAMemberNoChangedSelectorsFromADraft(t *testing.T) {
+	require.Nil(t, changedSelectorsFor(t, &usertoken.Data{ID: 5, Role: "user"}, false))
+}
+
+func TestNoteChangesGiveAMemberChangedSelectorsWhenTheSiteShowsDrafts(t *testing.T) {
+	require.NotEmpty(t, changedSelectorsFor(t, &usertoken.Data{ID: 5, Role: "user"}, true))
+}
+
+func TestNoteChangesGiveAnAdminChangedSelectors(t *testing.T) {
+	require.NotEmpty(t, changedSelectorsFor(t, &usertoken.Data{ID: 1, Role: "admin"}, false))
 }
