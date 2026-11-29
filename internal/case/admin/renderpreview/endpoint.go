@@ -2,6 +2,7 @@ package renderpreview
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -11,7 +12,6 @@ import (
 	"trip2g/internal/appreq"
 	"trip2g/internal/case/checkapikey"
 	graphmodel "trip2g/internal/graph/model"
-	"trip2g/internal/usertoken"
 )
 
 // Endpoint handles POST /_system/renderlayout.
@@ -37,19 +37,13 @@ func (e *Endpoint) Handle(req *appreq.Request) (interface{}, error) {
 		return nil, appreq.ErrInvalidEnv
 	}
 
-	// Auth: admin session OR API key.
-	token, _ := req.UserToken()
-	if !token.IsAdmin() {
-		_, err := checkapikey.Resolve(ctx, env, "render_preview")
-		if err != nil {
-			return writeErr(ctx, http.StatusUnauthorized, "unauthorized: "+err.Error())
-		}
-		token = adminToken()
+	err := authorize(req, env)
+	if err != nil {
+		return writeErr(ctx, http.StatusUnauthorized, "unauthorized: "+err.Error())
 	}
-	_ = token
 
 	var input graphmodel.RenderLayoutInput
-	if err := json.Unmarshal(ctx.PostBody(), &input); err != nil {
+	if err = json.Unmarshal(ctx.PostBody(), &input); err != nil {
 		return writeErr(ctx, http.StatusBadRequest, "invalid JSON: "+err.Error())
 	}
 
@@ -105,15 +99,12 @@ func (e *GetEndpoint) Handle(req *appreq.Request) (interface{}, error) {
 		return nil, nil
 	}
 
-	// Default and ?live — require admin auth or API key.
-	token, _ := req.UserToken()
-	if !token.IsAdmin() {
-		_, err := checkapikey.Resolve(ctx, env, "render_preview")
-		if err != nil {
-			ctx.SetStatusCode(http.StatusUnauthorized)
-			ctx.SetBodyString("unauthorized")
-			return nil, nil //nolint:nilerr // HTTP handler sets status code; error is not propagated
-		}
+	// Default and ?live — require admin auth or an instance API key.
+	err := authorize(req, env)
+	if err != nil {
+		ctx.SetStatusCode(http.StatusUnauthorized)
+		ctx.SetBodyString("unauthorized")
+		return nil, nil //nolint:nilerr // HTTP handler sets status code; error is not propagated
 	}
 
 	entry, ok := buf.Latest()
@@ -200,6 +191,23 @@ func writeErr(ctx interface {
 	return writeJSON(ctx, status, httpErrorBody{Error: msg})
 }
 
-func adminToken() *usertoken.Data {
-	return &usertoken.Data{Role: "admin"}
+var errInstanceKeyRequired = errors.New("admin session or instance API key required")
+
+// authorize admits an admin session or an instance API key. A layout render
+// reads every note, so a webhook shortapitoken (a virtual key with ID 0) is
+// refused whatever its read patterns.
+func authorize(req *appreq.Request, env endpointEnv) error {
+	token, _ := req.UserToken()
+	if token.IsAdmin() {
+		return nil
+	}
+
+	apiKey, err := checkapikey.Resolve(req.Req, env, "render_preview")
+	if err != nil {
+		return err
+	}
+	if apiKey.ID == 0 {
+		return errInstanceKeyRequired
+	}
+	return nil
 }
