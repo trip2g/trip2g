@@ -299,25 +299,19 @@ func (a *app) ShortAPITokenSecret() string {
 	return a.config.UserToken.Secret
 }
 
-// lookupAPIKeyRow resolves value to its ApiKey row, trying the sha256-hashed
-// form first (new keys) then falling back to a plaintext match (old keys).
-// found is false when no row matches; a genuine DB error is never swallowed.
+// lookupAPIKeyRow resolves value to its ApiKey row by the sha256 of value, so
+// a stored hash is never a key. found is false when no row matches; a genuine
+// DB error is never swallowed.
 func (a *app) lookupAPIKeyRow(ctx context.Context, value string) (db.ApiKey, bool, error) {
 	hash := sha256.Sum256([]byte(value))
 	hashedValue := hex.EncodeToString(hash[:])
 
 	row, err := a.Queries.ApiKeyByValue(ctx, hashedValue)
-	if err != nil && !db.IsNoFound(err) {
-		return db.ApiKey{}, false, fmt.Errorf("resolve api key: %w", err)
-	}
 	if db.IsNoFound(err) {
-		row, err = a.Queries.ApiKeyByValue(ctx, value)
-		if err != nil && !db.IsNoFound(err) {
-			return db.ApiKey{}, false, fmt.Errorf("resolve api key (plain): %w", err)
-		}
-		if db.IsNoFound(err) {
-			return db.ApiKey{}, false, nil
-		}
+		return db.ApiKey{}, false, nil
+	}
+	if err != nil {
+		return db.ApiKey{}, false, fmt.Errorf("resolve api key: %w", err)
 	}
 
 	return row, true, nil
@@ -334,7 +328,7 @@ func (a *app) ValidAPIKey(ctx context.Context, plainKey string) (bool, error) {
 	return found, nil
 }
 
-// ResolveAPIKey resolves an API key by value (tries sha256 hash first, then plain),
+// ResolveAPIKey resolves an API key by the sha256 of its value,
 // logs the action and IP, and returns the key record.
 func (a *app) ResolveAPIKey(ctx context.Context, value, action string) (*db.ApiKey, error) {
 	apiKey, found, err := a.lookupAPIKeyRow(ctx, value)

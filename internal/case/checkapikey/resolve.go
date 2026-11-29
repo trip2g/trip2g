@@ -66,25 +66,15 @@ func Resolve(ctx context.Context, env Env, action string) (*db.ApiKey, error) {
 }
 
 func resolveAPIKey(ctx context.Context, env Env, plainKey string, action string, req *appreq.Request) (*db.ApiKey, error) {
-	// First, try hashed version (new API keys).
 	hash := sha256.Sum256([]byte(plainKey))
 	hashedValue := hex.EncodeToString(hash[:])
 
 	apiKey, err := env.ApiKeyByValue(ctx, hashedValue)
-	if err != nil && !db.IsNoFound(err) {
-		return nil, fmt.Errorf("failed to resolve API key: %w", err)
-	}
-
-	// Backward compatibility: try plain text (old API keys) if hashed not found.
 	if db.IsNoFound(err) {
-		apiKey, err = env.ApiKeyByValue(ctx, plainKey)
-		if err != nil && !db.IsNoFound(err) {
-			return nil, fmt.Errorf("failed to resolve API key: %w", err)
-		}
-
-		if db.IsNoFound(err) {
-			return nil, ErrInvalidKey
-		}
+		return nil, ErrInvalidKey
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve API key: %w", err)
 	}
 
 	err = env.UpsertAPIKeyLogAction(ctx, action)

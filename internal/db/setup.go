@@ -53,6 +53,11 @@ func Setup(config SetupConfig) (*sql.DB, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to run migrations: %w", err)
 		}
+
+		err = hashPlaintextAPIKeys(config.DatabaseFile)
+		if err != nil {
+			return nil, fmt.Errorf("failed to hash plaintext api keys: %w", err)
+		}
 	}
 
 	var queryLogger logger.Logger

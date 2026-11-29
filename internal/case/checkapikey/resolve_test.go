@@ -64,6 +64,11 @@ func assertAPIKeyResult(t *testing.T, apiKey *db.ApiKey, wantKeyID int64) {
 	require.Equal(t, wantKeyID, apiKey.ID)
 }
 
+func storedHashOf(key string) string {
+	hash := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(hash[:])
+}
+
 func TestResolve(t *testing.T) {
 	tests := []struct {
 		name        string
@@ -127,28 +132,19 @@ func TestResolve(t *testing.T) {
 			wantKeyID: 1,
 		},
 		{
-			name:        "valid plain text API key (old style - backward compatibility)",
-			apiKeyInReq: "old-plain-key",
+			name:        "a stored hash sent as the key is refused",
+			apiKeyInReq: storedHashOf("my-secret-key"),
 			action:      "test-action",
 			setupEnv: func() *EnvMock {
-				hash := sha256.Sum256([]byte("old-plain-key"))
-				hashedValue := hex.EncodeToString(hash[:])
+				stored := storedHashOf("my-secret-key")
 
 				return &EnvMock{
 					CurrentUserTokenFunc: func(ctx context.Context) (*usertoken.Data, error) {
 						return nil, nil
 					},
 					ApiKeyByValueFunc: func(ctx context.Context, value string) (db.ApiKey, error) {
-						// First call with hashed value - not found
-						if value == hashedValue {
-							return db.ApiKey{}, sql.ErrNoRows
-						}
-						// Second call with plain text - found (old API key)
-						if value == "old-plain-key" {
-							return db.ApiKey{
-								ID:    2,
-								Value: "old-plain-key",
-							}, nil
+						if value == stored {
+							return db.ApiKey{ID: 2, Value: stored}, nil
 						}
 						return db.ApiKey{}, sql.ErrNoRows
 					},
@@ -166,10 +162,10 @@ func TestResolve(t *testing.T) {
 					},
 				}
 			},
-			wantKeyID: 2,
+			wantErr: checkapikey.ErrInvalidKey,
 		},
 		{
-			name:        "invalid API key (not found in both hashed and plain)",
+			name:        "invalid API key",
 			apiKeyInReq: "invalid-key",
 			action:      "test-action",
 			setupEnv: func() *EnvMock {
