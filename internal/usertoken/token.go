@@ -57,11 +57,14 @@ type fullData struct {
 	Hop    int    `json:"h,omitempty"`
 	Reader string `json:"rd,omitempty"`
 	Origin string `json:"o,omitempty"`
-	// Typ is never set on a session. Another token kind signed with the same
-	// secret carries it (a short API token has "sat"), and is not a session.
+	// Typ is sessionType on every session issued now. Sessions issued before
+	// it carry none; other token kinds signed with the same secret carry
+	// another value or none, and no user id.
 	Typ string `json:"typ,omitempty"`
 	jwt.RegisteredClaims
 }
+
+const sessionType = "session"
 
 type ValidateError struct {
 	Value error
@@ -146,8 +149,11 @@ func (e *Manager) parseClaims(raw string) (*Data, error) {
 	if !ok || !parsed.Valid {
 		return nil, errors.New("invalid token claims")
 	}
-	if claims.Typ != "" {
+	if claims.Typ != sessionType && claims.Typ != "" {
 		return nil, errors.New("not a session token")
+	}
+	if claims.ID <= 0 {
+		return nil, errors.New("a session names no user")
 	}
 
 	data := &Data{ID: claims.ID, Role: claims.Role, Kid: claims.Kid, Key: claims.Key, Hop: claims.Hop, Reader: claims.Reader, Origin: claims.Origin}
@@ -246,6 +252,7 @@ func (e *Manager) Store(ctx *fasthttp.RequestCtx, data Data) (*StoreData, error)
 		Hop:    data.Hop,
 		Reader: data.Reader,
 		Origin: data.Origin,
+		Typ:    sessionType,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(now),
 			ExpiresAt: jwt.NewNumericDate(exp),

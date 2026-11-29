@@ -3024,7 +3024,7 @@ func (r *noteQueryRowResolver) Note(ctx context.Context, obj *model.NoteQueryRow
 
 // ChangedHTMLSelectors is the resolver for the changedHtmlSelectors field.
 func (r *noteUpsertEventResolver) ChangedHTMLSelectors(ctx context.Context, obj *model.NoteUpsertEvent) ([]string, error) {
-	return calculatechangeselectors.Resolve(ctx, r.DefaultEnv, obj.PathID)
+	return calculatechangeselectors.Resolve(ctx, r.env(ctx), obj.PathID)
 }
 
 // Content is the resolver for the content field.
@@ -3480,8 +3480,14 @@ func (r *subscriptionResolver) CurrentTime(ctx context.Context, format *string) 
 func (r *subscriptionResolver) NoteChanges(ctx context.Context, filter model.NoteChangesFilter) (<-chan *model.NoteChangesSubscriptionPayload, error) {
 	// Auth: instance API key, admin session, webhook shortapitoken, or a
 	// signed-in user session. Everything except a real instance API key is
-	// additionally ACL-filtered per emitted note (see filterChangesByACL).
-	bypassACL, err := noteChangesAuth(ctx, r.DefaultEnv)
+	// additionally ACL-filtered per emitted note (see filterChangesByACL); a
+	// member is sent the versions the site shows readers (see noteChangesAccess).
+	access, err := noteChangesAuth(ctx, r.DefaultEnv)
+	if err != nil {
+		return nil, err
+	}
+
+	err = scopeRequestNoteViews(ctx, access)
 	if err != nil {
 		return nil, err
 	}
@@ -3507,11 +3513,12 @@ func (r *subscriptionResolver) NoteChanges(ctx context.Context, filter model.Not
 				if !ok {
 					return
 				}
+				nvs := noteChangesViews(ctx, r.DefaultEnv, access)
 				changes := batch.Changes
-				if !bypassACL {
-					changes = filterChangesByACL(ctx, r.DefaultEnv, changes)
+				if access != noteChangesFirehose {
+					changes = filterChangesByACL(ctx, r.DefaultEnv, nvs, changes)
 				}
-				items := r.buildNoteChangeItems(ctx, changes)
+				items := r.buildNoteChangeItems(ctx, nvs, changes)
 				if len(items) == 0 {
 					continue
 				}

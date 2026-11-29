@@ -73,6 +73,14 @@ func Setup(config SetupConfig) (*sql.DB, error) {
 		return nil, fmt.Errorf("failed to open database connection: %w", err)
 	}
 
+	if !config.ReadOnly {
+		err = hashPlaintextAPIKeys(conn)
+		if err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("failed to hash plaintext api keys: %w", err)
+		}
+	}
+
 	// TODO: do something with that... it breaks sign in
 	if config.ReadOnly {
 		conn.SetMaxOpenConns(25)

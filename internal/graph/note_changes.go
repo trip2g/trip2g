@@ -5,11 +5,11 @@ import (
 
 	"trip2g/internal/db"
 	"trip2g/internal/graph/model"
+	appmodel "trip2g/internal/model"
 	"trip2g/internal/notebus"
 )
 
-func (r *subscriptionResolver) buildNoteChangeItems(ctx context.Context, changes []notebus.Change) []model.NoteChangeItem {
-	nvs := r.DefaultEnv.LatestNoteViews()
+func (r *subscriptionResolver) buildNoteChangeItems(ctx context.Context, nvs *appmodel.NoteViews, changes []notebus.Change) []model.NoteChangeItem {
 	var items []model.NoteChangeItem
 	for _, change := range changes {
 		switch change.Event {

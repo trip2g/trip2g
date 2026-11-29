@@ -25,9 +25,6 @@ var _ noteChangesACLEnv = &noteChangesACLEnvMock{}
 //			CanReadNoteFunc: func(ctx context.Context, note *appmodel.NoteView) (bool, error) {
 //				panic("mock out the CanReadNote method")
 //			},
-//			LatestNoteViewsFunc: func() *appmodel.NoteViews {
-//				panic("mock out the LatestNoteViews method")
-//			},
 //			LoggerFunc: func() logger.Logger {
 //				panic("mock out the Logger method")
 //			},
@@ -41,9 +38,6 @@ type noteChangesACLEnvMock struct {
 	// CanReadNoteFunc mocks the CanReadNote method.
 	CanReadNoteFunc func(ctx context.Context, note *appmodel.NoteView) (bool, error)
 
-	// LatestNoteViewsFunc mocks the LatestNoteViews method.
-	LatestNoteViewsFunc func() *appmodel.NoteViews
-
 	// LoggerFunc mocks the Logger method.
 	LoggerFunc func() logger.Logger
 
@@ -56,16 +50,12 @@ type noteChangesACLEnvMock struct {
 			// Note is the note argument value.
 			Note *appmodel.NoteView
 		}
-		// LatestNoteViews holds details about calls to the LatestNoteViews method.
-		LatestNoteViews []struct {
-		}
 		// Logger holds details about calls to the Logger method.
 		Logger []struct {
 		}
 	}
-	lockCanReadNote     sync.RWMutex
-	lockLatestNoteViews sync.RWMutex
-	lockLogger          sync.RWMutex
+	lockCanReadNote sync.RWMutex
+	lockLogger      sync.RWMutex
 }
 
 // CanReadNote calls CanReadNoteFunc.
@@ -101,33 +91,6 @@ func (mock *noteChangesACLEnvMock) CanReadNoteCalls() []struct {
 	mock.lockCanReadNote.RLock()
 	calls = mock.calls.CanReadNote
 	mock.lockCanReadNote.RUnlock()
-	return calls
-}
-
-// LatestNoteViews calls LatestNoteViewsFunc.
-func (mock *noteChangesACLEnvMock) LatestNoteViews() *appmodel.NoteViews {
-	if mock.LatestNoteViewsFunc == nil {
-		panic("noteChangesACLEnvMock.LatestNoteViewsFunc: method is nil but noteChangesACLEnv.LatestNoteViews was just called")
-	}
-	callInfo := struct {
-	}{}
-	mock.lockLatestNoteViews.Lock()
-	mock.calls.LatestNoteViews = append(mock.calls.LatestNoteViews, callInfo)
-	mock.lockLatestNoteViews.Unlock()
-	return mock.LatestNoteViewsFunc()
-}
-
-// LatestNoteViewsCalls gets all the calls that were made to LatestNoteViews.
-// Check the length with:
-//
-//	len(mockednoteChangesACLEnv.LatestNoteViewsCalls())
-func (mock *noteChangesACLEnvMock) LatestNoteViewsCalls() []struct {
-} {
-	var calls []struct {
-	}
-	mock.lockLatestNoteViews.RLock()
-	calls = mock.calls.LatestNoteViews
-	mock.lockLatestNoteViews.RUnlock()
 	return calls
 }
 

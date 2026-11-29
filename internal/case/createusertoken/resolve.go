@@ -16,16 +16,20 @@ const maxActiveTokens = 10
 // whole text is one copy away from working. That makes it a credential: it is
 // returned once, never stored, and never logged. Static on purpose — an
 // editable prompt is a separate feature.
-const Instructions = `You have been given read access to a trip2g knowledge base.
+const Instructions = `You have been given a personal token for a trip2g knowledge base.
 
 Connect it as an MCP server over HTTP:
 
   URL:    %s/_system/mcp
   Header: Authorization: Bearer %s
 
-The token identifies you and carries exactly the subgraphs you were granted —
-nothing else is reachable with it. Answer from what you retrieve, and say so
-plainly when the base does not cover a question.`
+The token acts as the person who created it, with their role. It reaches
+everything they can reach, and if they are an admin it is a full admin
+credential: it can change notes and settings and create more tokens. Treat it
+like a password: keep it out of logs, URLs, chats and shared files.
+
+Answer from what you retrieve, and say so plainly when the base does not cover
+a question.`
 
 type Env interface {
 	CountActiveUserTokensByUserID(ctx context.Context, userID int64) (int64, error)

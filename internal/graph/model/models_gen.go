@@ -2261,8 +2261,9 @@ type NoteUpsertEvent struct {
 	// Nullable: the note may disappear from NoteViews between Publish and delivery.
 	NoteView *model.NoteView `json:"noteView,omitempty"`
 	// CSS selectors of the first changed top-level block, e.g. [".content__body > :nth-child(3)"].
-	// Computed lazily from the previous rendered HTML. Null for create events or when
-	// previous HTML is unavailable (patchesChanged reload cycle or race with a subsequent save).
+	// Computed lazily from the previous rendered HTML. Null for create events, when
+	// previous HTML is unavailable (patchesChanged reload cycle or race with a subsequent save),
+	// and for a subscriber sent released versions, since only latest versions keep that history.
 	ChangedHTMLSelectors []string `json:"changedHtmlSelectors,omitempty"`
 }
 

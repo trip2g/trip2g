@@ -2,7 +2,9 @@ package renderpreview
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"net/http"
 	"testing"
 	"time"
@@ -35,7 +37,8 @@ func (e *endpointTestEnv) CurrentUserToken(ctx context.Context) (*usertoken.Data
 
 //nolint:staticcheck // name fixed by the checkapikey.Env interface
 func (e *endpointTestEnv) ApiKeyByValue(_ context.Context, value string) (db.ApiKey, error) {
-	if value == "instance-key" {
+	hash := sha256.Sum256([]byte("instance-key"))
+	if value == hex.EncodeToString(hash[:]) {
 		return db.ApiKey{ID: 7, Value: value}, nil
 	}
 	return db.ApiKey{}, sql.ErrNoRows
