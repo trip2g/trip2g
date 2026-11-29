@@ -25,25 +25,7 @@ func hashPlaintextAPIKeys(databaseFile string) error {
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after commit
 
-	rows, err := tx.Query(`select id, value from api_keys where length(value) != 64 or value glob '*[^0-9a-f]*'`)
-	if err != nil {
-		return err
-	}
-
-	plaintext := map[int64]string{}
-	for rows.Next() {
-		var id int64
-		var value string
-		err = rows.Scan(&id, &value)
-		if err != nil {
-			rows.Close()
-			return err
-		}
-		plaintext[id] = value
-	}
-	rows.Close()
-
-	err = rows.Err()
+	plaintext, err := plaintextAPIKeys(tx)
 	if err != nil {
 		return err
 	}
@@ -58,4 +40,25 @@ func hashPlaintextAPIKeys(databaseFile string) error {
 	}
 
 	return tx.Commit()
+}
+
+func plaintextAPIKeys(tx *sql.Tx) (map[int64]string, error) {
+	rows, err := tx.Query(`select id, value from api_keys where length(value) != 64 or value glob '*[^0-9a-f]*'`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	plaintext := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var value string
+		err = rows.Scan(&id, &value)
+		if err != nil {
+			return nil, err
+		}
+		plaintext[id] = value
+	}
+
+	return plaintext, rows.Err()
 }
