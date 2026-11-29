@@ -32,12 +32,15 @@ func (e *endpointTestEnv) CurrentUserToken(ctx context.Context) (*usertoken.Data
 	}
 	return req.UserToken()
 }
+
+//nolint:staticcheck // name fixed by the checkapikey.Env interface
 func (e *endpointTestEnv) ApiKeyByValue(_ context.Context, value string) (db.ApiKey, error) {
 	if value == "instance-key" {
 		return db.ApiKey{ID: 7, Value: value}, nil
 	}
 	return db.ApiKey{}, sql.ErrNoRows
 }
+
 func (e *endpointTestEnv) InsertAPIKeyLog(context.Context, db.InsertAPIKeyLogParams) error {
 	return nil
 }
