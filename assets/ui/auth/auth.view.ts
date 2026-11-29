@@ -58,7 +58,7 @@ namespace $.$$ {
 
 	const oauth_error_messages: Record<string, string> = {
 		'user_not_found': 'User not registered. Contact administrator.',
-		'email_not_verified': 'Email not verified.',
+		'email_not_verified': 'Your email address is not verified by the sign-in provider. Verify it there and try again.',
 		'oauth_failed': 'Authentication failed. Try again.',
 		'invalid_state': 'Invalid request. Try again.',
 	}

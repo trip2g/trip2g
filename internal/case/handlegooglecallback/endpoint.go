@@ -102,13 +102,22 @@ func (*Endpoint) Handle(req *appreq.Request) (interface{}, error) {
 		return nil, nil
 	}
 
-	// Find user by email
-	user, err := env.UserByEmail(ctx, userInfo.Email)
+	email, err := userInfo.SignInEmail()
+	if err != nil {
+		env.Logger().Info("oauth login failed: email not verified",
+			"provider", "google",
+			"email", userInfo.Email,
+			"ip", clientIP)
+		appresp.Redirect(ctx, "/?berror=email_not_verified", http.StatusFound)
+		return nil, nil //nolint:nilerr // error handled via redirect, not returned
+	}
+
+	user, err := env.UserByEmail(ctx, email)
 	if err != nil {
 		if db.IsNoFound(err) {
 			env.Logger().Info("oauth login failed: user not found",
 				"provider", "google",
-				"email", userInfo.Email,
+				"email", email,
 				"ip", clientIP)
 			appresp.Redirect(ctx, "/?berror=user_not_found", http.StatusFound)
 			return nil, nil
