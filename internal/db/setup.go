@@ -53,11 +53,6 @@ func Setup(config SetupConfig) (*sql.DB, error) {
 		if err != nil {
 			return nil, fmt.Errorf("failed to run migrations: %w", err)
 		}
-
-		err = hashPlaintextAPIKeys(config.DatabaseFile)
-		if err != nil {
-			return nil, fmt.Errorf("failed to hash plaintext api keys: %w", err)
-		}
 	}
 
 	var queryLogger logger.Logger
@@ -76,6 +71,14 @@ func Setup(config SetupConfig) (*sql.DB, error) {
 	conn, err := openConnection(config, queryLogger)
 	if err != nil {
 		return nil, fmt.Errorf("failed to open database connection: %w", err)
+	}
+
+	if !config.ReadOnly {
+		err = hashPlaintextAPIKeys(conn)
+		if err != nil {
+			_ = conn.Close()
+			return nil, fmt.Errorf("failed to hash plaintext api keys: %w", err)
+		}
 	}
 
 	// TODO: do something with that... it breaks sign in

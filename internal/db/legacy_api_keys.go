@@ -10,15 +10,15 @@ import (
 // hashPlaintextAPIKeys replaces every api_keys.value that is not a sha256 hex
 // digest with the digest of itself. Keys created before keys were hashed were
 // stored as they were issued; after this they keep working through the hashed
-// lookup, which is the only one. SQLite has no sha256, so this runs in Go
-// right after the migrations rather than as one.
-func hashPlaintextAPIKeys(databaseFile string) error {
-	conn, err := sql.Open("sqlite", databaseFile)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-
+// lookup, which is the only one. SQLite has no sha256, so this runs in Go on
+// the writer connection rather than as a migration. That connection begins
+// immediate and waits out busy_timeout, so instances booting on one file
+// queue for the write lock instead of failing.
+//
+// A row is told apart by its shape alone. A legacy key was 64 characters of
+// [A-Za-z0-9]; one that is also 64 lowercase hex characters (odds about
+// 10^-38) is taken for a digest and left alone, so that key stops working.
+func hashPlaintextAPIKeys(conn *sql.DB) error {
 	tx, err := conn.Begin()
 	if err != nil {
 		return err
