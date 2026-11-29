@@ -3,8 +3,10 @@ package appreq
 import (
 	"context"
 	"testing"
+	"time"
 
 	"trip2g/internal/personaltoken"
+	"trip2g/internal/shortapitoken"
 	"trip2g/internal/usertoken"
 
 	"github.com/stretchr/testify/require"
@@ -350,3 +352,28 @@ func TestWithAdminToken_UnknownActorIsZero(t *testing.T) {
 
 // Ensure the mock satisfies the interface at compile time.
 var _ PersonalTokenResolver = (*mockResolver)(nil)
+
+// A webhook short API token is signed with the session secret. Sent as a
+// Bearer it must leave the request anonymous, not open a session with no user:
+// asset and page access would read that as a signed-in reader.
+func TestUserToken_BearerShortAPITokenIsAnonymous(t *testing.T) {
+	const secret = "test-secret"
+	mgr := usertoken.NewManager(usertoken.Config{
+		CookieName: "trip2g_token",
+		Secret:     secret,
+		ExpiresIn:  3600e9,
+		Insecure:   true,
+	})
+	sat, err := shortapitoken.Sign(shortapitoken.Data{ReadPatterns: []string{"boards/**"}}, secret, time.Hour)
+	require.NoError(t, err)
+
+	req := Acquire()
+	req.Req = newFasthttpCtxWithBearer(sat)
+	req.TokenManager = mgr
+
+	tok, err := req.UserToken()
+	require.NoError(t, err)
+	require.Nil(t, tok)
+
+	Release(req)
+}

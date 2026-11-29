@@ -57,6 +57,9 @@ type fullData struct {
 	Hop    int    `json:"h,omitempty"`
 	Reader string `json:"rd,omitempty"`
 	Origin string `json:"o,omitempty"`
+	// Typ is never set on a session. Another token kind signed with the same
+	// secret carries it (a short API token has "sat"), and is not a session.
+	Typ string `json:"typ,omitempty"`
 	jwt.RegisteredClaims
 }
 
@@ -142,6 +145,9 @@ func (e *Manager) parseClaims(raw string) (*Data, error) {
 	claims, ok := parsed.Claims.(*fullData)
 	if !ok || !parsed.Valid {
 		return nil, errors.New("invalid token claims")
+	}
+	if claims.Typ != "" {
+		return nil, errors.New("not a session token")
 	}
 
 	data := &Data{ID: claims.ID, Role: claims.Role, Kid: claims.Kid, Key: claims.Key, Hop: claims.Hop, Reader: claims.Reader, Origin: claims.Origin}

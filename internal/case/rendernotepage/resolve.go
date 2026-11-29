@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"trip2g/internal/appreq"
 	"trip2g/internal/case/renderlayout"
 	"trip2g/internal/case/runnotequery"
 	"trip2g/internal/db"
@@ -300,7 +301,9 @@ func Resolve(ctx context.Context, env Env, request Request) (*Response, error) {
 		note = &noteCopy
 	}
 
-	if request.UserToken == nil && !note.IsAnonymouslyReadable() {
+	// A scoped token carries no session; its read patterns, checked by
+	// CanReadNote below, are the whole answer.
+	if request.UserToken == nil && !appreq.Scoped(ctx) && !note.IsAnonymouslyReadable() {
 		if note.RequiresSignin() {
 			return &response, &SigninWallError{Message: "Sign in required"}
 		}
