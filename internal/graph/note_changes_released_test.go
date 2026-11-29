@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"trip2g/internal/appreq"
 	"trip2g/internal/graph/model"
 	"trip2g/internal/logger"
 	appmodel "trip2g/internal/model"
@@ -59,7 +60,11 @@ func receiveNoteChanges(t *testing.T, token *usertoken.Data, showDrafts bool, ch
 
 	base, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	ctx := &cancelableAuthCtx{Context: base, values: authCtx(token, nil)}
+	values := authCtx(token, nil)
+	req, err := appreq.FromCtx(values)
+	require.NoError(t, err)
+	req.Env = env
+	ctx := &cancelableAuthCtx{Context: base, values: values}
 
 	ch, err := r.NoteChanges(ctx, model.NoteChangesFilter{IncludePatterns: []string{"**"}})
 	require.NoError(t, err)
@@ -117,4 +122,86 @@ func TestNoteChangesGiveAnAdminTheLatestVersion(t *testing.T) {
 	views := upsertNoteViews(items)
 	require.Equal(t, "draft secret", string(views["a/released.md"].Content))
 	require.Equal(t, "never released", string(views["a/unreleased.md"].Content))
+}
+
+func linkedFrom(note *appmodel.NoteView, permalinks ...string) *appmodel.NoteView {
+	note.InLinks = map[string]struct{}{}
+	for _, permalink := range permalinks {
+		note.InLinks[permalink] = struct{}{}
+	}
+	return note
+}
+
+func subscribeWithBacklinks(t *testing.T, token *usertoken.Data) (context.Context, []model.NoteChangeItem) {
+	t.Helper()
+
+	bus := notebus.New(&logger.DummyLogger{})
+	env := &memberViewsEnv{
+		noteChangesLeakEnv: noteChangesLeakEnv{
+			bus: bus,
+			nvs: aclNvs(
+				linkedFrom(noteWithContent(1, 11, "a/target.md", "target draft"), "/a/linker.md", "/a/draftonly.md"),
+				noteWithContent(2, 21, "a/linker.md", "linker draft secret"),
+				noteWithContent(3, 31, "a/draftonly.md", "never released linker"),
+			),
+		},
+		token: token,
+		live: aclNvs(
+			linkedFrom(noteWithContent(1, 10, "a/target.md", "target released"), "/a/linker.md", "/a/draftonly.md"),
+			noteWithContent(2, 20, "a/linker.md", "linker released"),
+		),
+	}
+	r := &subscriptionResolver{&Resolver{DefaultEnv: env}}
+
+	base, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	values := authCtx(token, nil)
+	req, err := appreq.FromCtx(values)
+	require.NoError(t, err)
+	req.Env = env
+	ctx := &cancelableAuthCtx{Context: base, values: values}
+
+	ch, err := r.NoteChanges(ctx, model.NoteChangesFilter{IncludePatterns: []string{"**"}})
+	require.NoError(t, err)
+
+	bus.Publish(notebus.Batch{Changes: []notebus.Change{{PathID: 1, Path: "a/target.md", Event: "update"}}})
+
+	select {
+	case payload := <-ch:
+		return ctx, payload.Changes
+	case <-time.After(time.Second):
+		t.Fatal("no event")
+		return nil, nil
+	}
+}
+
+func backlinkContents(t *testing.T, ctx context.Context, items []model.NoteChangeItem) map[string]string {
+	t.Helper()
+
+	target := upsertNoteViews(items)["a/target.md"]
+	require.NotNil(t, target)
+
+	links, err := (&noteViewResolver{&Resolver{}}).InLinks(ctx, target)
+	require.NoError(t, err)
+
+	out := map[string]string{}
+	for _, link := range links {
+		out[link.Path] = string(link.Content)
+	}
+	return out
+}
+
+func TestNoteChangesBacklinksGiveAMemberTheReleasedVersionOnly(t *testing.T) {
+	ctx, items := subscribeWithBacklinks(t, &usertoken.Data{ID: 5, Role: "user"})
+
+	require.Equal(t, map[string]string{"a/linker.md": "linker released"}, backlinkContents(t, ctx, items))
+}
+
+func TestNoteChangesBacklinksGiveAnAdminTheLatestVersion(t *testing.T) {
+	ctx, items := subscribeWithBacklinks(t, &usertoken.Data{ID: 1, Role: "admin"})
+
+	require.Equal(t, map[string]string{
+		"a/linker.md":    "linker draft secret",
+		"a/draftonly.md": "never released linker",
+	}, backlinkContents(t, ctx, items))
 }

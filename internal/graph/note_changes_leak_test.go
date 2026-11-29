@@ -23,6 +23,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"trip2g/internal/appreq"
 	"trip2g/internal/db"
 	"trip2g/internal/graph/model"
 	"trip2g/internal/logger"
@@ -106,7 +107,11 @@ func startLeakSubscription(t *testing.T) (*notebus.Bus, <-chan *model.NoteChange
 	r := &subscriptionResolver{&Resolver{DefaultEnv: env}}
 
 	base, cancel := context.WithCancel(context.Background())
-	ctx := &cancelableAuthCtx{Context: base, values: authCtx(&usertoken.Data{ID: 1, Role: "admin"}, nil)}
+	values := authCtx(&usertoken.Data{ID: 1, Role: "admin"}, nil)
+	req, err := appreq.FromCtx(values)
+	require.NoError(t, err)
+	req.Env = env
+	ctx := &cancelableAuthCtx{Context: base, values: values}
 
 	ch, err := r.NoteChanges(ctx, model.NoteChangesFilter{IncludePatterns: []string{"**"}})
 	require.NoError(t, err)

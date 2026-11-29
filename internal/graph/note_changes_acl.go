@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"trip2g/internal/appreq"
 	"trip2g/internal/case/checkapikey"
 	"trip2g/internal/logger"
 	appmodel "trip2g/internal/model"
@@ -45,6 +46,35 @@ func noteChangesViews(ctx context.Context, env noteChangesViewsEnv, access noteC
 		return env.LiveNoteViews()
 	}
 	return env.LatestNoteViews()
+}
+
+// subscriberNoteViewsEnv is the request env of a noteChanges subscription. Every
+// field resolved under an event that looks up other notes (inLinks, the
+// embeds stripped from html, url) asks LatestNoteViews, so it answers with the
+// versions this subscriber is sent.
+type subscriberNoteViewsEnv struct {
+	Env
+	access noteChangesAccess
+}
+
+func (e subscriberNoteViewsEnv) LatestNoteViews() *appmodel.NoteViews {
+	return noteChangesViews(context.Background(), e.Env, e.access)
+}
+
+func scopeRequestNoteViews(ctx context.Context, access noteChangesAccess) error {
+	req, err := appreq.FromCtx(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to get request from context: %w", err)
+	}
+
+	env, ok := req.Env.(Env)
+	if !ok {
+		return errors.New("request env is not of type Env")
+	}
+
+	req.Env = subscriberNoteViewsEnv{Env: env, access: access}
+
+	return nil
 }
 
 // noteChangesAuthEnv is the env for authorizing a noteChanges subscription.

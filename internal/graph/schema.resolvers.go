@@ -3487,6 +3487,11 @@ func (r *subscriptionResolver) NoteChanges(ctx context.Context, filter model.Not
 		return nil, err
 	}
 
+	err = scopeRequestNoteViews(ctx, access)
+	if err != nil {
+		return nil, err
+	}
+
 	exclude := filter.ExcludePatterns
 	if exclude == nil {
 		exclude = []string{}
