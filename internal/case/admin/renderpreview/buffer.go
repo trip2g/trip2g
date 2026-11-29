@@ -90,7 +90,7 @@ func (b *PreviewBuffer) Poll() (int, <-chan struct{}) {
 }
 
 func randomID() string {
-	buf := make([]byte, 4)
+	buf := make([]byte, 16)
 	_, _ = rand.Read(buf)
 	return hex.EncodeToString(buf)
 }
