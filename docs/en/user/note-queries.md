@@ -84,7 +84,7 @@ The query note is published like any other note, so readers who can run the quer
 
 #### Seeing every note: `all_notes: true`
 
-Sometimes a page should show more than the visitor can open: "3 open posts, 1 for members". Add `all_notes: true` to the query note's frontmatter; it must be the YAML boolean `true`, not `"true"` or `yes`. Then `notes` holds every note, and each has `readable`: `true` when the visitor can open it, worked out by the server with the same rules as the site. The program now decides what each visitor gets, so filter on `readable` before returning anything a visitor shouldn't see. Without the flag `notes` only has readable notes.
+Sometimes a page should show more than the visitor can open: "3 open posts, 1 for members". Add `all_notes: true` to the query note's frontmatter; it must be the YAML boolean `true`, not `"true"` or `yes`. Then `notes` holds every note, and each has `readable`: `true` when the visitor can open it, worked out by the server with the same rules as the site. The program now decides what each visitor gets, so filter on `readable` before returning anything a visitor shouldn't see. Without the flag `notes` only has readable notes. A [[en/user/webhooks|webhook]] token is the exception: the flag never widens what it sees, so its `notes` holds only the notes its read patterns cover.
 
 ```jsonnet
 local blog = [n for n in notes if std.startsWith(n.path, 'blog/')];

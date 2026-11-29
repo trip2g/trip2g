@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"trip2g/internal/appreq"
 	"trip2g/internal/case/canreadnote"
 	"trip2g/internal/graph/model"
 	"trip2g/internal/jsonneteval"
@@ -138,8 +139,9 @@ func resolve(ctx context.Context, env Env, queryName, params string, query *stri
 	}
 
 	// all_notes: true hands the program every note with `readable`; the author
-	// filters. Without it the program sees only readable notes.
-	allNotes := note.RawMeta["all_notes"] == true
+	// filters. Without it the program sees only readable notes. A scoped token
+	// never sees past its read patterns, whoever wrote the query.
+	allNotes := note.RawMeta["all_notes"] == true && !appreq.Scoped(ctx)
 
 	notesJSON, err := env.CachedQueryNotes(nvs.Generation, class, allNotes, func() ([]byte, error) {
 		return queryNotes(read, nvs, allNotes)
