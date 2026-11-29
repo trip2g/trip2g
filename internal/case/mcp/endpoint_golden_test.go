@@ -88,6 +88,7 @@ func goldenCases() []goldenCase {
 		{name: "call_search_wrong_arg_type", body: call(3, "search", `{"query":42}`)},
 
 		{name: "call_note_html_by_path", body: call(4, "note_html", `{"path":"doc.md"}`)},
+		{name: "call_note_html_unlisted_context_words", body: call(4, "note_html", `{"path":"doc.md","context_words":40}`)},
 		{name: "call_note_html_by_pid_number", body: call(4, "note_html", `{"pid":10}`)},
 		{name: "call_note_html_by_pid_string", body: call(4, "note_html", `{"pid":"10"}`)},
 		{name: "call_note_html_chunk_ref_in_pid", body: call(4, "note_html", `{"pid":"p10:c2"}`)},

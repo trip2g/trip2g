@@ -46,304 +46,165 @@ func builtinTools(ctx context.Context, env Env) []Tool {
 func staticTools(ctx context.Context, env Env) []Tool { //nolint:funlen // flat declarative list of built-in tool schemas
 	maxDepth := env.FederationMaxDepth()
 	agentFields := agentFieldProperties(baseLanguage(env.LatestNoteViews().List))
-	nestedKBIDNote := fmt.Sprintf(
-		"Target knowledge base id; nested bases use '/' "+
-			`(e.g. "philosophers/nietzsche" routes through the 'philosophers' peer, recursively). `+
-			"Federation nests up to %d levels deep (kb_id path segments); a deeper path is rejected.",
-		maxDepth,
-	)
+	nestedKBIDNote := fmt.Sprintf("Connected base id; a nested base is 'peer/base', up to %d levels.", maxDepth)
+	kbID := Property{Type: "string", Description: nestedKBIDNote}
+	notePath := Property{Type: "string", Description: "Note path from a search result."}
+	noteHref := Property{Type: "string", Description: "Href from a search result."}
+	notePID := Property{Type: "number", Description: "Note id from a search result; prefer path."}
+	noteID := Property{Type: "number", Description: "Same as pid."}
+	remoteNoteID := Property{Type: "string", Description: "Same as pid, as a string."}
+	tocPath := Property{
+		Type:        "array",
+		Description: `Section breadcrumb from a search match or expand, e.g. ["Chapter 1"]. Omit for the top.`,
+		Items:       &Property{Type: "string"},
+	}
 	tools := []Tool{
 		{
-			Name:        "search",
-			Description: "Search notes by query. Returns snippets with a heading breadcrumb (title > section > subsection) that locates the approximate section, plus a precise toc_path per match. Each result carries note_path (string) and note_id (integer); each match carries match_id (string, form \"p<pid>:c<chunk>\"). Drill-down workflow: 1) search to find the approximate section via the breadcrumb; 2) call note_html(path=<result.note_path>, toc_path=[...]) to read the matched section, or expand(path=<result.note_path>, toc_path=[...]) to navigate the note's structure level by level; 3) note_html(path=<result.note_path>, match_id=<match.match_id>) for a focused chunk window. Each match also carries section_url — a link straight to that heading, for citing the section rather than the whole note. " + agentFieldsNote,
+			Name: "search",
+			Description: "Search the notes. Each result has note_path and matches with a breadcrumb, toc_path, match_id and section_url. " +
+				"Read a hit with note_html(path, toc_path) or note_html(match_id); walk a note with expand. " + agentFieldsNote,
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"query": {Type: "string", Description: queryArgDescription},
-					"limit": {Type: "number", Description: "Max number of results to return (default 6)"},
-					"detail_limit": {
-						Type:        "number",
-						Description: "How many results include full snippet matches; results beyond this are returned as lightweight previews (title, path, score) to save context (default 3)",
-					},
+					"query":        {Type: "string", Description: queryArgDescription},
+					"limit":        {Type: "number", Description: "Default 6."},
+					"detail_limit": {Type: "number", Description: "Results with full snippets; the rest are previews. Default 3."},
 				},
 				Required: []string{"query"},
 			},
 		},
 		{
 			Name:        "similar",
-			Description: "Find related notes from a known note reference. Preferred: path (a search result's note_path field). Use this after opening a promising note when you need nearby context.",
+			Description: "Find notes related to one you have.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"path": {
-						Type:        "string",
-						Description: "String note path, e.g. \"concepts/maska-i-glubina.md\" — copy verbatim from a search result's note_path field. The default, preferred way to reference a note",
-					},
-					"href": {Type: "string", Description: "String note href, copied verbatim from a search result's href field"},
-					"pid": {
-						Type:        "number",
-						Description: "Non-negative integer (uint64) note id, copied verbatim from a search result's note_id field. Not a path, slug, or match_id — a value like \":\" or \"/hub/goethe.md\" is a path, not a note id. Prefer path",
-					},
-					"note_id": {
-						Type:        "number",
-						Description: "Same as pid: non-negative integer (uint64) note id, copied verbatim from a search result's note_id field. Not a path, slug, or match_id. Prefer path",
-					},
-					"limit": {Type: "number", Description: "Max number of results (default 10)"},
+					"path":    notePath,
+					"href":    noteHref,
+					"pid":     notePID,
+					"note_id": noteID,
+					"limit":   {Type: "number", Description: "Default 10."},
 				},
 			},
 		},
 		{
-			Name: "note_html",
-			Description: "Read a note. Canonical calls, copying fields verbatim from a search result: " +
-				"search(query) -> note_html(path=<result.note_path>) reads the whole note; " +
-				"search(query) -> note_html(match_id=<match.match_id>) reads just the focused chunk around a hit (cheaper, targeted); " +
-				"expand(path=<result.note_path>, toc_path=[...]) -> note_html(path=<result.note_path>, toc_path=[...]) reads one exact section. " +
-				"Only pass pid/note_id if you already copied that exact integer from a result's note_id field — never invent one. " +
-				`path is a string like "concepts/x.md"; match_id is "p<pid>:c<chunk>"; a value like ":" or "/hub/goethe.md" is a PATH, not a note_id.`,
+			Name:        "note_html",
+			Description: "Read a note: whole by path, one section with toc_path, or the passage around a search hit with match_id.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"path": {
-						Type:        "string",
-						Description: "String note path, e.g. \"concepts/maska-i-glubina.md\" — copy verbatim from a search result's note_path field. The default, preferred way to open a note",
-					},
-					"href": {Type: "string", Description: "String note href or absolute URL, copied verbatim from a search result's href field"},
-					"pid": {
-						Type:        "number",
-						Description: "Non-negative integer (uint64) note id, copied verbatim from a search result's note_id field. Not a path, slug, or match_id — a value like \":\" or \"/hub/goethe.md\" is a path, not a note id. Prefer path or match_id",
-					},
-					"note_id": {
-						Type:        "number",
-						Description: "Same as pid: non-negative integer (uint64) note id, copied verbatim from a search result's note_id field. Not a path, slug, or match_id. Prefer path or match_id",
-					},
-					"match_id": {
-						Type:        "string",
-						Description: "String chunk id of the form \"p<pid>:c<chunk>\" (e.g. \"p32:c4\"), copied verbatim from a search match's match_id field. Alone it is enough to resolve the note and reads a focused window around that hit",
-					},
-					"context_words": {Type: "number", Description: "Optional future hint for expanding focused reads"},
-					"toc_path": {
-						Type:        "array",
-						Description: "Breadcrumb path to a specific section, e.g. [\"Chapter 1\", \"Introduction\"]. Use toc_path from a search match, or a child path from expand. Wins over match_id when both are given: match_id is only used when toc_path is absent.",
-						Items:       &Property{Type: "string"},
-					},
+					"path":     notePath,
+					"href":     noteHref,
+					"pid":      notePID,
+					"note_id":  noteID,
+					"match_id": {Type: "string", Description: "From a search match, 'p<pid>:c<chunk>'; enough alone."},
+					"toc_path": tocPath,
 				},
 			},
 		},
 		{
 			Name:        "expand",
-			Description: "Walk a note's table of contents level by level (progressive disclosure). Canonical call: expand(path=<result.note_path>, toc_path=[...]) — copy path verbatim from a search result's note_path field. Returns the direct children of a TOC node: omit toc_path (or pass []) for the top-level sections, or pass a toc_path to list that section's subsections. Each child has title, level, path, and has_children. A section with subsections lists them; a section without subsections is returned in full (what note_html gives for that toc_path, plus section_html in the payload), so no second call is needed to read a leaf. This cannot be turned off, and a client that wants only structure never triggers it: has_children on each listed child says where descending would turn into reading.",
+			Description: "List a note's sections one level at a time; a section without subsections comes back in full. has_children says which is which.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"path": {
-						Type:        "string",
-						Description: "String note path, e.g. \"concepts/maska-i-glubina.md\" — copy verbatim from a search result's note_path field. The default, preferred way to reference a note",
-					},
-					"href": {Type: "string", Description: "String note href, copied verbatim from a search result's href field"},
-					"pid": {
-						Type:        "number",
-						Description: "Non-negative integer (uint64) note id, copied verbatim from a search result's note_id field. Not a path, slug, or match_id. Prefer path",
-					},
-					"note_id": {
-						Type:        "number",
-						Description: "Same as pid: non-negative integer (uint64) note id, copied verbatim from a search result's note_id field. Not a path, slug, or match_id. Prefer path",
-					},
-					"toc_path": {
-						Type:        "array",
-						Description: "Breadcrumb path to the node to expand, e.g. [\"Chapter 1\"]. Omit or [] for the top level.",
-						Items:       &Property{Type: "string"},
-					},
-					"first": {
-						Type:        "number",
-						Description: "List only this many of the oldest subsections. Pair it with last to get how a subject started and where it stands now, leaving out the middle; the summary marks the gap where it falls.",
-					},
-					"last": {
-						Type:        "number",
-						Description: "List only this many of the newest subsections instead of all of them. A note that gains a dated section a day has hundreds of them after a year, and reading the whole listing to reach the latest few is the cost this avoids. The summary, total_children and omitted say what was left out, so a bounded listing never reads as a complete one. Bounds that meet or overlap return everything rather than repeating a run.",
-					},
+					"path":     notePath,
+					"href":     noteHref,
+					"pid":      notePID,
+					"note_id":  noteID,
+					"toc_path": tocPath,
+					"first":    {Type: "number", Description: "Only the oldest N subsections."},
+					"last":     {Type: "number", Description: "Only the newest N subsections; the reply says what it left out."},
 				},
 			},
 		},
 		{
-			Name: "federated_search",
-			Description: fmt.Sprintf(
-				"Search connected knowledge bases. Returns snippets with heading breadcrumbs (title > section > subsection) and a precise toc_path per match, same as search; results also carry an absolute kb_id (string) to use verbatim on follow-up calls. Pass kb_id for one base, kb_ids for selected bases, or omit both to fan out. Nested bases are addressed with '/': kb_id \"philosophers/nietzsche\" routes through the 'philosophers' peer to the base it federates (recursive), up to %d levels deep. Canonical call: federated_search(kb_id=\"philosophers/<author>\", query) -> federated_note_html(kb_id=\"philosophers/<author>\", path=<result.note_path>) — the standard way to descend into a leaf corpus and read real content, not hub cards. "+agentFieldsNote,
-				maxDepth,
-			),
+			Name:        "federated_search",
+			Description: "Search connected knowledge bases: one with kb_id, some with kb_ids, or all. Results carry kb_id; read a hit with federated_note_html. " + agentFieldsNote,
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"query": {Type: "string", Description: queryArgDescription},
-					"kb_id": {
-						Type:        "string",
-						Description: nestedKBIDNote,
-					},
-					"kb_ids": {
-						Type: "array",
-						Description: "Target knowledge base ids; each accepts the same " +
-							"nested 'peer/base' form as kb_id",
-						Items: &Property{Type: "string"},
-					},
-					"limit": {Type: "number", Description: "Max number of results to return (default 6)"},
-					"detail_limit": {
-						Type:        "number",
-						Description: "How many results include full snippet matches; results beyond this are returned as lightweight previews (title, path, score) to save context (default 3)",
-					},
+					"query":        {Type: "string", Description: queryArgDescription},
+					"kb_id":        kbID,
+					"kb_ids":       {Type: "array", Items: &Property{Type: "string"}},
+					"limit":        {Type: "number", Description: "Default 6."},
+					"detail_limit": {Type: "number", Description: "Default 3."},
 				},
 				Required: []string{"query"},
 			},
 		},
 		{
 			Name:        "federated_similar",
-			Description: "Find remote notes similar to a known note reference inside a connected knowledge base. Preferred: path (a federated_search result's note_path field).",
+			Description: "Find notes in a connected base related to one you have.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"kb_id": {
-						Type:        "string",
-						Description: nestedKBIDNote,
-					},
-					"path": {
-						Type:        "string",
-						Description: "String remote note path, copied verbatim from a federated_search result's note_path field",
-					},
-					"href": {Type: "string", Description: "String remote note href, copied verbatim from a federated_search result's href field"},
-					"pid": {
-						Type:        "number",
-						Description: "Non-negative integer (uint64) remote note id, copied verbatim from a federated_search result's note_id field. Prefer path",
-					},
-					"note_id": {
-						Type:        "string",
-						Description: "Same remote note id as pid, but as a STRING (uint64) — stringify the federated_search result's note_id field. Prefer path",
-					},
-					"limit": {Type: "number", Description: "Max number of results"},
+					"kb_id":   kbID,
+					"path":    notePath,
+					"href":    noteHref,
+					"pid":     notePID,
+					"note_id": remoteNoteID,
+					"limit":   {Type: "number"},
 				},
 				Required: []string{"kb_id"},
 			},
 		},
 		{
-			Name: "federated_note_html",
-			Description: "Read a remote note inside a connected knowledge base. Canonical call, copying fields verbatim from a federated_search result: " +
-				"federated_search(kb_id=\"philosophers/<author>\", query) -> federated_note_html(kb_id=\"philosophers/<author>\", path=<result.note_path>) — " +
-				"the standard way to descend into a leaf corpus and read real content there, not hub cards. " +
-				"federated_note_html(kb_id=..., match_id=<match.match_id>) reads just the focused chunk around a hit. " +
-				"Only pass pid/note_id if you already copied that exact id from a result. " +
-				`path is a string like "concepts/x.md"; match_id is "p<pid>:c<chunk>"; a value like ":" or "/hub/goethe.md" is a PATH, not a note_id.`,
+			Name:        "federated_note_html",
+			Description: "Read a note in a connected base, as note_html does.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"kb_id": {
-						Type:        "string",
-						Description: nestedKBIDNote,
-					},
-					"path": {
-						Type:        "string",
-						Description: "String remote note path, copied verbatim from a federated_search result's note_path field",
-					},
-					"href": {
-						Type:        "string",
-						Description: "String remote note href or absolute URL, copied verbatim from a federated_search result's href field",
-					},
-					"pid": {
-						Type:        "number",
-						Description: "Non-negative integer (uint64) remote note id, copied verbatim from a federated_search result's note_id field. Not a path, slug, or match_id. Prefer path or match_id",
-					},
-					"note_id": {
-						Type:        "string",
-						Description: "Same remote note id as pid, but as a STRING (uint64) — stringify the federated_search result's note_id field. Not a path, slug, or match_id. Prefer path or match_id",
-					},
-					"match_id": {
-						Type:        "string",
-						Description: "String chunk id of the form \"p<pid>:c<chunk>\", copied verbatim from a remote search match's match_id field; alone it is enough to resolve the note",
-					},
-					"toc_path": {
-						Type:        "array",
-						Description: "Breadcrumb path to a specific section, e.g. [\"Chapter 1\", \"Introduction\"]. Use toc_path from a federated_search match, or a child path from federated_expand. Wins over match_id when both are given. Without either the whole note comes back.",
-						Items:       &Property{Type: "string"},
-					},
+					"kb_id":    kbID,
+					"path":     notePath,
+					"href":     noteHref,
+					"pid":      notePID,
+					"note_id":  remoteNoteID,
+					"match_id": {Type: "string", Description: "From a search match."},
+					"toc_path": tocPath,
 				},
 				Required: []string{"kb_id"},
 			},
 		},
 		{
 			Name:        "federated_expand",
-			Description: "Walk a remote note's table of contents level by level inside a connected knowledge base (progressive disclosure), same as expand. Canonical call: federated_expand(kb_id=..., path=<result.note_path>, toc_path=[...]). Omit toc_path for the top level, or pass a toc_path to list that node's subsections. A section with subsections lists them; a section without subsections is returned in full, as federated_note_html would return it — has_children on each listed child says where that happens.",
+			Description: "List a section level of a note in a connected base, as expand does.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"kb_id": {
-						Type:        "string",
-						Description: nestedKBIDNote,
-					},
-					"path": {
-						Type:        "string",
-						Description: "String remote note path, copied verbatim from a federated_search result's note_path field",
-					},
-					"href": {Type: "string", Description: "String remote note href, copied verbatim from a federated_search result's href field"},
-					"pid": {
-						Type:        "number",
-						Description: "Non-negative integer (uint64) remote note id, copied verbatim from a federated_search result's note_id field. Prefer path",
-					},
-					"note_id": {
-						Type:        "string",
-						Description: "Same remote note id as pid, but as a STRING (uint64) — stringify the federated_search result's note_id field. Prefer path",
-					},
-					"toc_path": {
-						Type:        "array",
-						Description: "Breadcrumb path to the node to expand. Omit or [] for the top level.",
-						Items:       &Property{Type: "string"},
-					},
-					"first": {
-						Type:        "number",
-						Description: "List only this many of the oldest subsections, as expand does.",
-					},
-					"last": {
-						Type:        "number",
-						Description: "List only this many of the newest subsections instead of all of them, as expand does. The summary, total_children and omitted say what was left out.",
-					},
+					"kb_id":    kbID,
+					"path":     notePath,
+					"href":     noteHref,
+					"pid":      notePID,
+					"note_id":  remoteNoteID,
+					"toc_path": tocPath,
+					"first":    {Type: "number"},
+					"last":     {Type: "number"},
 				},
 				Required: []string{"kb_id"},
 			},
 		},
 		{
-			Name: "federated_instructions",
-			Description: "Fetch the instructions/guidance for a federated knowledge base by kb_id " +
-				`(e.g. "philosophers/nietzsche") — read a base's own conventions before searching it. ` +
-				"Nested bases are addressed with '/' and the call routes through each peer recursively.",
+			Name:        "federated_instructions",
+			Description: "Read a connected base's own conventions before searching it.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"kb_id": {
-						Type: "string",
-						Description: "Target knowledge base id; nested bases use '/' " +
-							`(e.g. "philosophers/nietzsche" routes through the 'philosophers' peer, recursively)`,
-					},
+					"kb_id": kbID,
 				},
 				Required: []string{"kb_id"},
 			},
 		},
 		{
 			Name: "federated_asset",
-			Description: "Get one attachment of a remote note — a file, not text. Canonical loop: " +
-				"federated_note_html(kb_id, path) -> for each name in its assets: federated_asset(kb_id, note_path=<that path>, name=<name>). " +
-				"Returns the asset's size and sha256 and a short-lived download URL on this server that streams the file from the remote base; " +
-				"fetch it with curl (the URL needs no other credential) and check the sha256. The file itself never comes back in the tool result. " +
-				"Only a directly connected base: kb_id without '/'.",
+			Description: "Get a download URL, size and sha256 for one attachment listed in a federated_note_html result's assets. " +
+				"Fetch it with curl; the URL needs no credential and expires soon. Directly connected bases only.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"kb_id": {
-						Type:        "string",
-						Description: "Directly connected knowledge base id, as in federated_note_html",
-					},
-					"note_path": {
-						Type:        "string",
-						Description: "The remote note's path, exactly as passed to federated_note_html",
-					},
-					"name": {
-						Type:        "string",
-						Description: "One name from that note's assets, copied verbatim, e.g. \"files/attach.zip\"",
-					},
+					"kb_id":     {Type: "string", Description: "A directly connected base id."},
+					"note_path": {Type: "string"},
+					"name":      {Type: "string", Description: "One name from the note's assets."},
 				},
 				Required: []string{"kb_id", "note_path", "name"},
 			},
@@ -379,9 +240,9 @@ func staticTools(ctx context.Context, env Env) []Tool { //nolint:funlen // flat 
 	return tools
 }
 
-const queryArgDescription = "The user's question exactly as they asked it. Do not rewrite it."
+const queryArgDescription = "The person's question as they asked it. Do not rewrite it."
 
-const agentFieldsNote = "The optional fields each run an extra search whose results are merged with the main one; fill them to find more."
+const agentFieldsNote = "Each optional query field runs an extra search merged into the results."
 
 // agentFieldProperties describes the optional query variants of search and
 // federated_search. short_query feeds the full-text lane, the other two the
@@ -394,22 +255,16 @@ func agentFieldProperties(lang string) map[string]Property {
 	}
 	return map[string]Property{
 		"short_query": {
-			Type: "string",
-			Description: "Optional. 2-3 words" + in + " that the answering note is sure to contain: the main term and one " +
-				"qualifier, in dictionary form (nominative singular, infinitive). A short phrase, not a list; " +
-				"no punctuation. Keyword search needs every word to match, so fewer precise words beat many.",
+			Type:        "string",
+			Description: "Optional. 2-3 words" + in + " the answering note surely contains, in dictionary form.",
 		},
 		"rephrased_query": {
-			Type: "string",
-			Description: "Optional. The question asked another way" + in + ": different words, and the canonical name " +
-				"of what it asks about if you know it. One sentence.",
+			Type:        "string",
+			Description: "Optional. The question in other words" + in + ", with the canonical name of its subject.",
 		},
 		"expected_answer": {
-			Type: "string",
-			Description: "Optional. One or two sentences" + in + " that the answering note itself could contain, written " +
-				"the way the notes state facts (e.g. 'To reset a password, open Settings and select Security.'). " +
-				"Not a description of what the note covers, not a question. If unsure of details, stay " +
-				"general but keep it a statement of fact.",
+			Type:        "string",
+			Description: "Optional. A sentence" + in + " the answering note could contain, stated as fact.",
 		},
 	}
 }
@@ -521,23 +376,23 @@ func adminGraphQLTools() []Tool {
 	return []Tool{
 		{
 			Name:        "graphql_introspection",
-			Description: "Inspect the GraphQL schema. Returns types and operations matching the pattern (regexp), plus all types they reference. Use this to discover available mutations and queries before calling graphql_request.",
+			Description: "Find GraphQL types, queries and mutations whose names match a regexp, with the types they reference.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"pattern": {Type: "string", Description: "Regexp or substring to filter type and operation names"},
+					"pattern": {Type: "string"},
 				},
 				Required: []string{"pattern"},
 			},
 		},
 		{
 			Name:        "graphql_request",
-			Description: "Execute a GraphQL query or mutation as admin. Use graphql_introspection first to find the right operation.",
+			Description: "Run a GraphQL query or mutation as admin.",
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"query":     {Type: "string", Description: "GraphQL query or mutation string"},
-					"variables": {Type: "object", Description: "Optional variables map"},
+					"query":     {Type: "string"},
+					"variables": {Type: "object"},
 				},
 				Required: []string{"query"},
 			},
