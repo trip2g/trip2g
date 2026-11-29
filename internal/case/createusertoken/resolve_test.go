@@ -2,6 +2,7 @@ package createusertoken_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -139,4 +140,13 @@ func TestResolveRefusesTheReservedOwnerTokenName(t *testing.T) {
 	require.True(t, ok, "expected ErrorPayload, got %T", result)
 	require.Equal(t, "reserved_name", payload.Message)
 	require.Empty(t, env.InsertUserTokenCalls(), "nothing may be minted under the reserved name")
+}
+
+func TestInstructionsDoNotPromiseLessThanTheTokenCarries(t *testing.T) {
+	text := strings.ToLower(createusertoken.Instructions)
+
+	require.NotContains(t, text, "read access", "the token acts with its owner's role, writes included")
+	require.NotContains(t, text, "nothing else is reachable")
+	require.Contains(t, text, "role")
+	require.Contains(t, text, "password")
 }

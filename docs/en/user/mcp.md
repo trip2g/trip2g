@@ -320,9 +320,12 @@ curl 'https://yoursite.com/_system/mcp/tools/call?token=t2g_…' \
 
 #### Access control
 
-- **Admin**: sees all notes and subgraphs
-- **Regular user**: sees only notes in subgraphs you're subscribed to
-- Tokens inherit your access — no additional privileges
+A token acts as you, with your role. It is not limited to reading and not limited to MCP: it works on every endpoint that accepts a personal token, GraphQL mutations included.
+
+- **Admin**: the token is a full admin credential. It reads every note, changes notes and settings, and can create more tokens.
+- **Regular user**: the token reads the notes in the subgraphs you have access to, and does what your account can do.
+
+Treat a token like a password. Hand an admin's token only to something you would trust with the admin account, and prefer the `Authorization` header over `?token=`: a URL ends up in logs and browser history.
 
 #### Revoke a token
 
