@@ -3692,8 +3692,15 @@ type NoteChangesSubscriptionPayload {
 type Subscription {
   currentTime(format: String = "2006-01-02 15:04:05"): String!
   """
-  X-Api-Key header required.
+  Needs an instance API key, a webhook token or a signed-in session.
   Subscribe to note changes with glob filtering (doublestar).
+
+  What a subscriber is sent:
+    - instance API key: every matching change, latest versions
+    - admin session, webhook token: the notes it may read, latest versions
+    - any other signed-in reader: the notes it may read, in the version the
+      site shows readers (live, or latest when the site shows draft versions);
+      a note with no such version is not announced
 
   Filter logic (per-change within the batch):
     - change passes if: MatchesAny(path, includePatterns) && !MatchesAny(path, excludePatterns)

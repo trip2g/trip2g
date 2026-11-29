@@ -373,7 +373,7 @@ follow(data.path, ({ noteChanges }) => {
 
 The server sends `event: next` with a result, `event: complete` at the end, and a `: ping` comment every 30 seconds. The stream can end, for example when the server restarts, so `follow` subscribes again after a pause.
 
-Your own save comes back as an event too. Add each `versionId` from the save's `updated` to `ownVersions`, and the app skips its own echo. `location.reload()` is the simplest reaction to someone else's edit. To keep the app's state, re-read the note with `ReadNote` and merge instead, as Kanban's [src/api.ts](https://github.com/trip2g/kanban_template/blob/main/src/api.ts) does. The subscription needs a signed-in visitor: the admin gets every matching note, another signed-in reader only the notes they may read. The filter's globs are explained under [[en/user/spa#Watch for changes|Watch for changes]].
+Your own save comes back as an event too. Add each `versionId` from the save's `updated` to `ownVersions`, and the app skips its own echo. `location.reload()` is the simplest reaction to someone else's edit. To keep the app's state, re-read the note with `ReadNote` and merge instead, as Kanban's [src/api.ts](https://github.com/trip2g/kanban_template/blob/main/src/api.ts) does. The subscription needs a signed-in visitor: the admin gets every matching note in its latest version. Another signed-in reader gets only the notes they may read, in the version the site shows readers: the released one, or the latest when the site shows draft versions. A note with no such version is not announced to them. The filter's globs are explained under [[en/user/spa#Watch for changes|Watch for changes]].
 
 ### Ready-made GraphQL operations
 

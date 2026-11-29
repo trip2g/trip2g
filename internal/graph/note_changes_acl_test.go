@@ -73,17 +73,17 @@ func TestNoteChangesAuth(t *testing.T) {
 	require.NoError(t, err)
 
 	tests := []struct {
-		name          string
-		token         *usertoken.Data
-		headers       map[string]string
-		keyByValue    func(value string) (db.ApiKey, error)
-		wantBypassACL bool
-		wantErr       error
+		name       string
+		token      *usertoken.Data
+		headers    map[string]string
+		keyByValue func(value string) (db.ApiKey, error)
+		wantAccess noteChangesAccess
+		wantErr    error
 	}{
 		{
-			name:          "admin session token subscribes, does not bypass ACL",
-			token:         &usertoken.Data{ID: 1, Role: "admin"},
-			wantBypassACL: false,
+			name:       "admin session token subscribes to latest versions through the ACL",
+			token:      &usertoken.Data{ID: 1, Role: "admin"},
+			wantAccess: noteChangesLatest,
 		},
 		{
 			name:    "instance API key bypasses per-note ACL",
@@ -91,17 +91,17 @@ func TestNoteChangesAuth(t *testing.T) {
 			keyByValue: func(value string) (db.ApiKey, error) {
 				return db.ApiKey{ID: 7}, nil
 			},
-			wantBypassACL: true,
+			wantAccess: noteChangesFirehose,
 		},
 		{
-			name:          "webhook shortapitoken subscribes, does not bypass ACL",
-			headers:       map[string]string{"Authorization": "Bearer " + webhookToken},
-			wantBypassACL: false,
+			name:       "webhook shortapitoken subscribes to latest versions through the ACL",
+			headers:    map[string]string{"Authorization": "Bearer " + webhookToken},
+			wantAccess: noteChangesLatest,
 		},
 		{
-			name:          "personal user token subscribes, does not bypass ACL",
-			token:         &usertoken.Data{ID: 5, Role: "user"},
-			wantBypassACL: false,
+			name:       "a member subscribes to released versions through the ACL",
+			token:      &usertoken.Data{ID: 5, Role: "user"},
+			wantAccess: noteChangesReleased,
 		},
 		{
 			name:    "anonymous is rejected",
@@ -119,14 +119,14 @@ func TestNoteChangesAuth(t *testing.T) {
 			ctx := authCtx(tt.token, tt.headers)
 			env := authEnvMock(tt.token, tt.keyByValue)
 
-			bypassACL, authErr := noteChangesAuth(ctx, env)
+			access, authErr := noteChangesAuth(ctx, env)
 
 			if tt.wantErr != nil {
 				require.ErrorIs(t, authErr, tt.wantErr)
 				return
 			}
 			require.NoError(t, authErr)
-			require.Equal(t, tt.wantBypassACL, bypassACL)
+			require.Equal(t, tt.wantAccess, access)
 		})
 	}
 }
@@ -143,9 +143,9 @@ func TestNoteChangesAuth_WebhookTokenStaysScoped(t *testing.T) {
 	ctx := authCtx(nil, map[string]string{"Authorization": "Bearer " + webhookToken})
 	env := authEnvMock(nil, nil)
 
-	bypassACL, err := noteChangesAuth(ctx, env)
+	access, err := noteChangesAuth(ctx, env)
 	require.NoError(t, err)
-	require.False(t, bypassACL)
+	require.Equal(t, noteChangesLatest, access)
 
 	require.True(t, appreq.Scoped(ctx))
 	require.Equal(t, []string{"boards/**"}, appreq.WebhookReadPatterns(ctx))
@@ -176,11 +176,10 @@ func canReadSubgraphA(_ context.Context, note *appmodel.NoteView) (bool, error) 
 	return slices.Contains(note.SubgraphNames, "a"), nil
 }
 
-func aclEnv(nvs *appmodel.NoteViews, canRead func(context.Context, *appmodel.NoteView) (bool, error)) *noteChangesACLEnvMock {
+func aclEnv(canRead func(context.Context, *appmodel.NoteView) (bool, error)) *noteChangesACLEnvMock {
 	return &noteChangesACLEnvMock{
-		LatestNoteViewsFunc: func() *appmodel.NoteViews { return nvs },
-		CanReadNoteFunc:     canRead,
-		LoggerFunc:          func() logger.Logger { return &logger.DummyLogger{} },
+		CanReadNoteFunc: canRead,
+		LoggerFunc:      func() logger.Logger { return &logger.DummyLogger{} },
 	}
 }
 
@@ -199,7 +198,7 @@ func TestFilterChangesByACL(t *testing.T) {
 
 	t.Run("subscriber with access to A but not B receives only A changes", func(t *testing.T) {
 		// The glob include is "**" upstream — the ACL must still drop B.
-		got := filterChangesByACL(context.Background(), aclEnv(nvs, canReadSubgraphA), changes)
+		got := filterChangesByACL(context.Background(), aclEnv(canReadSubgraphA), nvs, changes)
 
 		require.Equal(t, []notebus.Change{
 			{PathID: 1, Path: "a/one.md", Event: "create"},
@@ -210,7 +209,7 @@ func TestFilterChangesByACL(t *testing.T) {
 	t.Run("admin-like subscriber (CanReadNote always true) receives all changes", func(t *testing.T) {
 		alwaysTrue := func(context.Context, *appmodel.NoteView) (bool, error) { return true, nil }
 
-		got := filterChangesByACL(context.Background(), aclEnv(nvs, alwaysTrue), changes)
+		got := filterChangesByACL(context.Background(), aclEnv(alwaysTrue), nvs, changes)
 
 		require.Equal(t, changes, got)
 	})
@@ -219,7 +218,7 @@ func TestFilterChangesByACL(t *testing.T) {
 		alwaysTrue := func(context.Context, *appmodel.NoteView) (bool, error) { return true, nil }
 		unknown := []notebus.Change{{PathID: 99, Path: "gone/nowhere.md", Event: "remove"}}
 
-		got := filterChangesByACL(context.Background(), aclEnv(nvs, alwaysTrue), unknown)
+		got := filterChangesByACL(context.Background(), aclEnv(alwaysTrue), nvs, unknown)
 
 		require.Empty(t, got)
 	})
@@ -228,7 +227,7 @@ func TestFilterChangesByACL(t *testing.T) {
 		alwaysTrue := func(context.Context, *appmodel.NoteView) (bool, error) { return true, nil }
 		stale := []notebus.Change{{PathID: 99, Path: "a/one.md", Event: "update"}}
 
-		got := filterChangesByACL(context.Background(), aclEnv(nvs, alwaysTrue), stale)
+		got := filterChangesByACL(context.Background(), aclEnv(alwaysTrue), nvs, stale)
 
 		require.Equal(t, stale, got)
 	})
@@ -238,7 +237,7 @@ func TestFilterChangesByACL(t *testing.T) {
 			return true, errors.New("db down")
 		}
 
-		got := filterChangesByACL(context.Background(), aclEnv(nvs, failing), changes)
+		got := filterChangesByACL(context.Background(), aclEnv(failing), nvs, changes)
 
 		require.Empty(t, got)
 	})
@@ -246,7 +245,7 @@ func TestFilterChangesByACL(t *testing.T) {
 	t.Run("nil NoteViews drops everything (fail-closed)", func(t *testing.T) {
 		alwaysTrue := func(context.Context, *appmodel.NoteView) (bool, error) { return true, nil }
 
-		got := filterChangesByACL(context.Background(), aclEnv(nil, alwaysTrue), changes)
+		got := filterChangesByACL(context.Background(), aclEnv(alwaysTrue), nil, changes)
 
 		require.Empty(t, got)
 	})
@@ -254,7 +253,7 @@ func TestFilterChangesByACL(t *testing.T) {
 	t.Run("input slice is not mutated and result does not alias it", func(t *testing.T) {
 		input := slices.Clone(changes)
 
-		got := filterChangesByACL(context.Background(), aclEnv(nvs, canReadSubgraphA), input)
+		got := filterChangesByACL(context.Background(), aclEnv(canReadSubgraphA), nvs, input)
 
 		require.Equal(t, changes, input)
 		require.NotEmpty(t, got)
