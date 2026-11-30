@@ -45,6 +45,9 @@ func TestResolve_ScopedTokenIsJudgedByItsReadScope(t *testing.T) {
 			GetTelegramPostLinksByNoteVersionIDFunc: func(context.Context, db.GetTelegramPostLinksByNoteVersionIDParams) ([]db.GetTelegramPostLinksByNoteVersionIDRow, error) {
 				return nil, nil
 			},
+			ListActiveOffersBySubgraphNamesFunc: func(context.Context, []string) ([]db.Offer, error) {
+				return nil, nil
+			},
 		}
 
 		req := &appreq.Request{WebhookScoped: true, WebhookReadPatterns: []string{"boards/**"}}
@@ -55,7 +58,8 @@ func TestResolve_ScopedTokenIsJudgedByItsReadScope(t *testing.T) {
 			require.NoError(t, err, "a scoped token reads a private note its read patterns cover")
 			require.Equal(t, note, resp.Note)
 		} else {
-			require.EqualError(t, err, (&rendernotepage.PaywallError{Message: "Need subscription"}).Error())
+			require.ErrorIs(t, err, rendernotepage.ErrNotFound, "a private note outside the read patterns does not exist for the token")
+			require.Nil(t, resp.Note)
 		}
 	}
 }

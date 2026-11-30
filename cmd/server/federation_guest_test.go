@@ -333,6 +333,7 @@ func seedTwoSites(t *testing.T) *twoSites {
 	peer := newSite(t, "peer")
 	for _, name := range []string{"shared", "other"} {
 		require.NoError(t, peer.app.WriteQueries.InsertSubgraph(ctx, name))
+		sellSubgraph(t, peer.app, name)
 	}
 	insertLatestNote(t, peer.app, "index.md", "---\nfree: true\n---\nzzfrontzz\n")
 	insertLatestNote(t, peer.app, "shared.md", "---\nsubgraph: shared\n---\nzzsharedzz\n")

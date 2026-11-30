@@ -18,6 +18,7 @@ func TestClosedPageMetaNeverNamesTheFirstBodyImage(t *testing.T) {
 		"photo.png": {Hash: "zzhashzz", FileName: "photo.png", URL: model.NoteAssetURLPath("zzhashzz", "photo.png")},
 	}
 	env, _, _ := cacheTestEnv(views, nil)
+	sellAccess(env)
 
 	ctx := newReqCtx(reqOpts{})
 	runHandle(t, env, ctx, nil)

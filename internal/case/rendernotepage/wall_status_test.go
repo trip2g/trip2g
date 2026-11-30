@@ -11,14 +11,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// A closed note used to answer 200 OK with the wall page, so a client had to
-// parse the HTML to tell "here is the note" from "you cannot read this note".
-// The wall pages still render in full — only the status line changes:
+// A closed note on sale used to answer 200 OK with the paywall page, so a
+// client had to parse the HTML to tell "here is the note" from "you cannot read
+// this note". The paywall still renders in full — only the status line changes:
 //
-//	401 — nobody is signed in (sign-in wall, or paywall hit anonymously)
+//	401 — nobody is signed in
 //	403 — signed in, but this viewer has no access to the note
 //
-// Cache-Control: no-store and noindex, nofollow stay on both walls.
+// Cache-Control: no-store and noindex, nofollow stay on both. A closed note
+// nobody sells answers 404, see closed_note_not_found_test.go.
 func TestWallPagesAnswerWithAccessStatus(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -33,17 +34,6 @@ func TestWallPagesAnswerWithAccessStatus(t *testing.T) {
 			setup:      func(note *model.NoteView) { note.Free = false },
 			wantStatus: http.StatusUnauthorized,
 			wantMarker: "paywall",
-		},
-		{
-			name: "anonymous + require_signin subgraph -> 401",
-			setup: func(note *model.NoteView) {
-				note.Free = false
-				note.Subgraphs = map[string]*model.NoteSubgraph{
-					"members": {Name: "members", RequireSignin: true},
-				}
-			},
-			wantStatus: http.StatusUnauthorized,
-			wantMarker: "signinwall",
 		},
 		{
 			name:       "signed in without access -> 403",
@@ -72,6 +62,7 @@ func TestWallPagesAnswerWithAccessStatus(t *testing.T) {
 				tt.setup(note)
 			}
 			env, _, _ := cacheTestEnv(views, nil)
+			sellAccess(env)
 			env.CanReadNoteFunc = func(context.Context, *model.NoteView) (bool, error) {
 				return tt.canRead, nil
 			}

@@ -1,6 +1,6 @@
 ---
 title: "Who can read a note"
-description: "What each kind of reader sees for each frontmatter setting, and where a closed note still shows its title."
+description: "What each kind of reader sees for each frontmatter setting, when a closed note answers 404, and where its title still shows."
 free: true
 lang: en
 lang_redirect: "[[ru/user/access]]"
@@ -20,9 +20,11 @@ subgraph: paid   # readers who hold access to "paid"
 | Note | Guest | Signed in, no access | Access to another subgraph | Access to this subgraph | Admin |
 |---|---|---|---|---|---|
 | `free: true` | reads | reads | reads | reads | reads |
-| no `free`, no `subgraph` | paywall | paywall | reads | n/a | reads |
-| `subgraph: paid` | paywall | paywall | paywall | reads | reads |
-| `subgraph: members`, and `members` has **Require sign-in** on | sign-in wall | reads | reads | reads | reads |
+| no `free`, no `subgraph` | closed | closed | reads | n/a | reads |
+| `subgraph: paid` | closed | closed | closed | reads | reads |
+| `subgraph: members`, and `members` has **Require sign-in** on | closed | reads | reads | reads | reads |
+
+"Closed" is a paywall when an active offer sells the note, and a 404 otherwise (below).
 
 Four things follow from the table.
 
@@ -37,27 +39,31 @@ Files ending in `.html` (layouts) are never served as a note to anyone but an ad
 
 ## What a reader without access sees
 
-The page opens, with a wall in place of the body.
+It depends on whether the note is for sale. A note is for sale when an active offer covers one of its subgraphs; a note with no subgraph is for sale when any offer is active, since any grant opens it.
 
-| On the wall | Shown |
+**A note nobody sells answers `404`**, the same page a note that does not exist gets: no title, no `description`, no preview image. The trailing-slash, `route:` and transliterated addresses of the note answer `404` too, and its `redirect:` and language redirects do not fire. A guest on a note in a **Require sign-in** subgraph gets the same `404`; they sign in from the site header.
+
+**A note for sale opens with a paywall** in place of the body.
+
+| On the paywall | Shown |
 |---|---|
 | Title | yes |
 | `description` from frontmatter | yes |
-| Sign-in form, or the offers that unlock the note | yes |
+| The offers that unlock the note, and sign-in | yes |
 | Body, including the first paragraph | no |
 | A description derived from the body | no |
 
-The response status is `401` for a guest and `403` for a signed-in reader without access. Both walls carry `noindex` and are not cached.
+The response status is `401` for a guest and `403` for a signed-in reader without access. The paywall carries `noindex` and is not cached.
 
-The page header still names the note's preview image in `og:image`. The image file is checked like any other asset (below), so a link preview of a closed note shows the title and no picture unless the same image is also used in a free note.
+The page header still names the note's preview image in `og:image`. The image file is checked like any other asset (below), so a link preview of a note for sale shows the title and no picture unless the same image is also used in a free note.
 
-**The title and the `description` of a closed note are public.** Do not put into them anything only subscribers should read.
+**The title and the `description` of a note for sale are public.** They are its teaser: do not put into them anything only subscribers should read.
 
 ## Where a closed note still appears
 
 | Place | What a reader without access gets |
 |---|---|
-| The note's own page | the wall: title and `description` |
+| The note's own page | `404`; the paywall with title and `description` if the note is for sale |
 | Magazine cards | title, date and link; `description` if the note has one; no text from the body |
 | Site search | title and link with a fixed placeholder instead of the snippet |
 | A wikilink in a note they can read | the link, with the closed note's title |

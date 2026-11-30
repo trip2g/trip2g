@@ -91,6 +91,9 @@ var _ rendernotepage.Env = &EnvMock{}
 //			LayoutsFunc: func() *model.Layouts {
 //				panic("mock out the Layouts method")
 //			},
+//			ListActiveOffersBySubgraphNamesFunc: func(ctx context.Context, subgraphs []string) ([]db.Offer, error) {
+//				panic("mock out the ListActiveOffersBySubgraphNames method")
+//			},
 //			ListActiveUserSubgraphsFunc: func(ctx context.Context, userID int64) ([]string, error) {
 //				panic("mock out the ListActiveUserSubgraphs method")
 //			},
@@ -214,6 +217,9 @@ type EnvMock struct {
 
 	// LayoutsFunc mocks the Layouts method.
 	LayoutsFunc func() *model.Layouts
+
+	// ListActiveOffersBySubgraphNamesFunc mocks the ListActiveOffersBySubgraphNames method.
+	ListActiveOffersBySubgraphNamesFunc func(ctx context.Context, subgraphs []string) ([]db.Offer, error)
 
 	// ListActiveUserSubgraphsFunc mocks the ListActiveUserSubgraphs method.
 	ListActiveUserSubgraphsFunc func(ctx context.Context, userID int64) ([]string, error)
@@ -376,6 +382,13 @@ type EnvMock struct {
 		// Layouts holds details about calls to the Layouts method.
 		Layouts []struct {
 		}
+		// ListActiveOffersBySubgraphNames holds details about calls to the ListActiveOffersBySubgraphNames method.
+		ListActiveOffersBySubgraphNames []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Subgraphs is the subgraphs argument value.
+			Subgraphs []string
+		}
 		// ListActiveUserSubgraphs holds details about calls to the ListActiveUserSubgraphs method.
 		ListActiveUserSubgraphs []struct {
 			// Ctx is the ctx argument value.
@@ -492,6 +505,7 @@ type EnvMock struct {
 	lockLatestNoteChunks                    sync.RWMutex
 	lockLatestNoteViews                     sync.RWMutex
 	lockLayouts                             sync.RWMutex
+	lockListActiveOffersBySubgraphNames     sync.RWMutex
 	lockListActiveUserSubgraphs             sync.RWMutex
 	lockLiveNoteViews                       sync.RWMutex
 	lockLogger                              sync.RWMutex
@@ -1172,6 +1186,42 @@ func (mock *EnvMock) LayoutsCalls() []struct {
 	mock.lockLayouts.RLock()
 	calls = mock.calls.Layouts
 	mock.lockLayouts.RUnlock()
+	return calls
+}
+
+// ListActiveOffersBySubgraphNames calls ListActiveOffersBySubgraphNamesFunc.
+func (mock *EnvMock) ListActiveOffersBySubgraphNames(ctx context.Context, subgraphs []string) ([]db.Offer, error) {
+	if mock.ListActiveOffersBySubgraphNamesFunc == nil {
+		panic("EnvMock.ListActiveOffersBySubgraphNamesFunc: method is nil but Env.ListActiveOffersBySubgraphNames was just called")
+	}
+	callInfo := struct {
+		Ctx       context.Context
+		Subgraphs []string
+	}{
+		Ctx:       ctx,
+		Subgraphs: subgraphs,
+	}
+	mock.lockListActiveOffersBySubgraphNames.Lock()
+	mock.calls.ListActiveOffersBySubgraphNames = append(mock.calls.ListActiveOffersBySubgraphNames, callInfo)
+	mock.lockListActiveOffersBySubgraphNames.Unlock()
+	return mock.ListActiveOffersBySubgraphNamesFunc(ctx, subgraphs)
+}
+
+// ListActiveOffersBySubgraphNamesCalls gets all the calls that were made to ListActiveOffersBySubgraphNames.
+// Check the length with:
+//
+//	len(mockedEnv.ListActiveOffersBySubgraphNamesCalls())
+func (mock *EnvMock) ListActiveOffersBySubgraphNamesCalls() []struct {
+	Ctx       context.Context
+	Subgraphs []string
+} {
+	var calls []struct {
+		Ctx       context.Context
+		Subgraphs []string
+	}
+	mock.lockListActiveOffersBySubgraphNames.RLock()
+	calls = mock.calls.ListActiveOffersBySubgraphNames
+	mock.lockListActiveOffersBySubgraphNames.RUnlock()
 	return calls
 }
 

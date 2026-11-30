@@ -78,6 +78,7 @@ func TestNoIndexNote(t *testing.T) {
 		note.NoIndex = true
 		note.Free = false
 		env, _, _ := cacheTestEnv(views, nil)
+		sellAccess(env)
 
 		ctx := newReqCtx(reqOpts{})
 		runHandle(t, env, ctx, nil)

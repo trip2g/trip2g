@@ -339,3 +339,17 @@ func TestTheGuestEndpointRefuses(t *testing.T) {
 	forged := newBrowser().get(t, s.peer, federationguest.Path+"?ticket=forged")
 	require.Equal(t, http.StatusForbidden, forged.status)
 }
+
+func TestAClosedNoteNobodySellsIsNotFoundToAGuest(t *testing.T) {
+	s := seedTwoSites(t)
+	require.NoError(t, s.peer.app.WriteQueries.InsertSubgraph(context.Background(), "unsold"))
+	insertLatestNote(t, s.peer.app, "unsold.md", "---\ntitle: zzunsoldtitlezz\nsubgraph: unsold\n---\nzzunsoldzz\n")
+	s.peer.load(t)
+
+	for _, path := range []string{"/unsold", "/unsold/"} {
+		guest := s.guest(t).get(t, s.peer, path)
+		require.Equal(t, http.StatusNotFound, guest.status, path)
+		require.NotContains(t, guest.body, "zzunsoldtitlezz", path)
+		require.NotContains(t, guest.body, "zzunsoldzz", path)
+	}
+}
