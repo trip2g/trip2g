@@ -34,11 +34,23 @@ type RawNote struct {
 
 // RawNoteChunk is a chunk row as returned by the DB query (Embedding as raw bytes).
 type RawNoteChunk struct {
-	VersionID  int64
-	ChunkIndex int64
-	Content    string
-	Embedding  []byte
-	Path       string
+	VersionID   int64
+	ChunkIndex  int64
+	ModelID     *int64
+	ContentHash []byte
+	Content     string
+	Embedding   []byte
+	Path        string
+}
+
+// RawNoteChunkKey is a chunk row without its text and vector, enough to tell
+// whether the chunk changed since it was read.
+type RawNoteChunkKey struct {
+	VersionID   int64
+	ChunkIndex  int64
+	ModelID     *int64
+	ContentHash []byte
+	Path        string
 }
 
 // RawNoteEmbedding is a whole-note embedding row (Embedding as raw bytes).
@@ -58,7 +70,8 @@ type RawAsset struct {
 type Env interface {
 	RawNotes(ctx context.Context) ([]RawNote, error)
 	RawAssets(ctx context.Context) ([]RawAsset, error)
-	RawNoteChunks(ctx context.Context) ([]RawNoteChunk, error)
+	RawNoteChunkKeys(ctx context.Context) ([]RawNoteChunkKey, error)
+	RawNoteChunksByVersionIDs(ctx context.Context, versionIDs []int64) ([]RawNoteChunk, error)
 	RawNoteEmbeddings(ctx context.Context) ([]RawNoteEmbedding, error)
 	NoteAssetExists(ctx context.Context, asset db.NoteAsset) (bool, error)
 	NoteAssetPath(asset db.NoteAsset) string
@@ -118,6 +131,12 @@ type Loader struct {
 
 	chunks []model.NoteChunk // per-chunk embeddings for vector search
 
+	// chunkVersions is what the last chunk read holds per note version, so the
+	// next one reads only versions that are new or changed. chunkPool shares
+	// them with other loaders; see SetChunkPool.
+	chunkVersions map[int64]*versionChunks
+	chunkPool     *ChunkPool
+
 	// prevHTML holds the rendered HTML of notes from the previous Load cycle,
 	// captured just before re-rendering changed notes. Replaced entirely each Load.
 	// Used by the changedBlocks GraphQL resolver to diff old vs new HTML.
@@ -153,6 +172,7 @@ func New(version string, env Env, config mdloader.Config) *Loader {
 		config:     config,
 		patchCache: frontmatterpatch.NewResultCache(),
 		buildCache: mdloader.NewBuildCache(),
+		chunkPool:  NewChunkPool(),
 
 		nvs:     model.NewNoteViews(),
 		layouts: &model.Layouts{},
@@ -207,6 +227,14 @@ func (l *Loader) SetSearchIndexPath(path string) {
 	l.Lock()
 	defer l.Unlock()
 	l.searchIndexPath = path
+}
+
+// SetChunkPool makes the loader share note chunks and their vectors with the
+// other loaders of pool. Call it before the first Load.
+func (l *Loader) SetChunkPool(pool *ChunkPool) {
+	l.Lock()
+	defer l.Unlock()
+	l.chunkPool = pool
 }
 
 // SetFrontmatterPatches sets the frontmatter patches to apply during note loading.
@@ -287,7 +315,7 @@ func (l *Loader) Load(ctx context.Context, options LoadOptions) error {
 	}
 	l.requireSignin = requireSignin
 
-	chunks, err := l.loadChunks(ctx)
+	chunks, err := l.refreshChunks(ctx)
 	if err != nil {
 		// Non-fatal: chunks may not exist yet (before first chunk embedding run)
 		l.log.Warn("failed to load note chunks", "err", err)
@@ -597,8 +625,9 @@ func (l *Loader) NoteChunks() []model.NoteChunk {
 	return l.chunks
 }
 
-// ReloadEmbeddings re-reads the whole-note embeddings and the chunks from the
-// DB into the published snapshot without re-rendering any note. The embedding
+// ReloadEmbeddings re-reads the whole-note embeddings, and the chunks that
+// changed, from the DB into the published snapshot without re-rendering any
+// note. The embedding
 // job writes both after the notes were loaded, so this is what makes them
 // reach vector search and similar-notes before the next full Load.
 func (l *Loader) ReloadEmbeddings(ctx context.Context) error {
@@ -618,7 +647,7 @@ func (l *Loader) ReloadEmbeddings(ctx context.Context) error {
 		}
 	}
 
-	chunks, err := l.loadChunks(ctx)
+	chunks, err := l.refreshChunks(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to load note chunks: %w", err)
 	}
@@ -629,32 +658,6 @@ func (l *Loader) ReloadEmbeddings(ctx context.Context) error {
 	l.chunks = chunks
 
 	return nil
-}
-
-// loadChunks fetches all chunk rows from the DB via the Env and converts them
-// to model.NoteChunk (deserializing raw float32 LE bytes into []float32).
-func (l *Loader) loadChunks(ctx context.Context) ([]model.NoteChunk, error) {
-	rawChunks, err := l.env.RawNoteChunks(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	chunks := make([]model.NoteChunk, 0, len(rawChunks))
-	for _, rc := range rawChunks {
-		if len(rc.Embedding) == 0 {
-			continue
-		}
-		chunks = append(chunks, model.NoteChunk{
-			VersionID:  rc.VersionID,
-			ChunkIndex: int(rc.ChunkIndex),
-			Content:    rc.Content,
-			Embedding:  model.BytesToFloat32Slice(rc.Embedding),
-			NotePath:   rc.Path,
-		})
-	}
-
-	l.log.Debug("chunks loaded", "count", len(chunks))
-	return chunks, nil
 }
 
 // patchListChanged reports whether the new patch list differs from the old one

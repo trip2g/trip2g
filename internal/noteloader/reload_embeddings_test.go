@@ -26,9 +26,7 @@ func TestLoader_ReloadEmbeddings(t *testing.T) {
 	env.RawNoteEmbeddingsFunc = func(_ context.Context) ([]noteloader.RawNoteEmbedding, error) {
 		return embeddings, nil
 	}
-	env.RawNoteChunksFunc = func(_ context.Context) ([]noteloader.RawNoteChunk, error) {
-		return chunks, nil
-	}
+	serveChunks(env, func() []noteloader.RawNoteChunk { return chunks })
 
 	loader := noteloader.New("test", env, mdloader.Config{})
 	ctx := context.Background()

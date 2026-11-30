@@ -1850,98 +1850,6 @@ func (q *Queries) GetActiveOIDCCredentials(ctx context.Context) (OidcCredential,
 	return i, err
 }
 
-const getAllLatestNoteChunksWithEmbeddings = `-- name: GetAllLatestNoteChunksWithEmbeddings :many
-select nc.version_id, nc.chunk_index, nc.content, nc.embedding, np.value as path
-from note_paths np
-join note_versions nv on np.id = nv.path_id and np.version_count = nv.version
-join note_version_chunks nc on nv.id = nc.version_id
-where nc.embedding is not null and np.hidden_by is null
-`
-
-type GetAllLatestNoteChunksWithEmbeddingsRow struct {
-	VersionID  int64  `json:"version_id"`
-	ChunkIndex int64  `json:"chunk_index"`
-	Content    string `json:"content"`
-	Embedding  []byte `json:"embedding"`
-	Path       string `json:"path"`
-}
-
-func (q *Queries) GetAllLatestNoteChunksWithEmbeddings(ctx context.Context) ([]GetAllLatestNoteChunksWithEmbeddingsRow, error) {
-	rows, err := q.db.QueryContext(ctx, getAllLatestNoteChunksWithEmbeddings)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetAllLatestNoteChunksWithEmbeddingsRow
-	for rows.Next() {
-		var i GetAllLatestNoteChunksWithEmbeddingsRow
-		if err := rows.Scan(
-			&i.VersionID,
-			&i.ChunkIndex,
-			&i.Content,
-			&i.Embedding,
-			&i.Path,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const getAllLiveNoteChunksWithEmbeddings = `-- name: GetAllLiveNoteChunksWithEmbeddings :many
-select nc.version_id, nc.chunk_index, nc.content, nc.embedding, np.value as path
-from note_paths np
-join note_versions nv on np.id = nv.path_id
-join release_note_versions rnv on nv.id = rnv.note_version_id
-join releases r on rnv.release_id = r.id
-join note_version_chunks nc on nv.id = nc.version_id
-where nc.embedding is not null and r.is_live = true
-`
-
-type GetAllLiveNoteChunksWithEmbeddingsRow struct {
-	VersionID  int64  `json:"version_id"`
-	ChunkIndex int64  `json:"chunk_index"`
-	Content    string `json:"content"`
-	Embedding  []byte `json:"embedding"`
-	Path       string `json:"path"`
-}
-
-func (q *Queries) GetAllLiveNoteChunksWithEmbeddings(ctx context.Context) ([]GetAllLiveNoteChunksWithEmbeddingsRow, error) {
-	rows, err := q.db.QueryContext(ctx, getAllLiveNoteChunksWithEmbeddings)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetAllLiveNoteChunksWithEmbeddingsRow
-	for rows.Next() {
-		var i GetAllLiveNoteChunksWithEmbeddingsRow
-		if err := rows.Scan(
-			&i.VersionID,
-			&i.ChunkIndex,
-			&i.Content,
-			&i.Embedding,
-			&i.Path,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getBoostyMemberByEmail = `-- name: GetBoostyMemberByEmail :one
 select id, credentials_id, boosty_id, created_at, missed_at, email, status, data, current_tier_id, user_id from boosty_members
 where email = ? and status = 'active'
@@ -5888,6 +5796,162 @@ func (q *Queries) ListHTMLInjections(ctx context.Context) ([]HtmlInjection, erro
 			&i.Position,
 			&i.Placement,
 			&i.Content,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLatestNoteChunkKeys = `-- name: ListLatestNoteChunkKeys :many
+select nc.version_id, nc.chunk_index, nc.model_id, nc.content_hash, np.value as path
+from note_paths np
+join note_versions nv on np.id = nv.path_id and np.version_count = nv.version
+join note_version_chunks nc on nv.id = nc.version_id
+where length(nc.embedding) > 0 and np.hidden_by is null
+order by nc.version_id, nc.chunk_index
+`
+
+type ListLatestNoteChunkKeysRow struct {
+	VersionID   int64  `json:"version_id"`
+	ChunkIndex  int64  `json:"chunk_index"`
+	ModelID     *int64 `json:"model_id"`
+	ContentHash []byte `json:"content_hash"`
+	Path        string `json:"path"`
+}
+
+// Everything that tells a stored chunk apart, without its text and vector:
+// the embedding job rewrites a chunk only with a new content hash or model.
+func (q *Queries) ListLatestNoteChunkKeys(ctx context.Context) ([]ListLatestNoteChunkKeysRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLatestNoteChunkKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLatestNoteChunkKeysRow
+	for rows.Next() {
+		var i ListLatestNoteChunkKeysRow
+		if err := rows.Scan(
+			&i.VersionID,
+			&i.ChunkIndex,
+			&i.ModelID,
+			&i.ContentHash,
+			&i.Path,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLiveNoteChunkKeys = `-- name: ListLiveNoteChunkKeys :many
+select nc.version_id, nc.chunk_index, nc.model_id, nc.content_hash, np.value as path
+from note_paths np
+join note_versions nv on np.id = nv.path_id
+join release_note_versions rnv on nv.id = rnv.note_version_id
+join releases r on rnv.release_id = r.id
+join note_version_chunks nc on nv.id = nc.version_id
+where length(nc.embedding) > 0 and r.is_live = true
+order by nc.version_id, nc.chunk_index
+`
+
+type ListLiveNoteChunkKeysRow struct {
+	VersionID   int64  `json:"version_id"`
+	ChunkIndex  int64  `json:"chunk_index"`
+	ModelID     *int64 `json:"model_id"`
+	ContentHash []byte `json:"content_hash"`
+	Path        string `json:"path"`
+}
+
+func (q *Queries) ListLiveNoteChunkKeys(ctx context.Context) ([]ListLiveNoteChunkKeysRow, error) {
+	rows, err := q.db.QueryContext(ctx, listLiveNoteChunkKeys)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListLiveNoteChunkKeysRow
+	for rows.Next() {
+		var i ListLiveNoteChunkKeysRow
+		if err := rows.Scan(
+			&i.VersionID,
+			&i.ChunkIndex,
+			&i.ModelID,
+			&i.ContentHash,
+			&i.Path,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNoteChunksWithEmbeddingsByVersionIDs = `-- name: ListNoteChunksWithEmbeddingsByVersionIDs :many
+select nc.version_id, nc.chunk_index, nc.model_id, nc.content_hash, nc.content, nc.embedding, np.value as path
+from note_version_chunks nc
+join note_versions nv on nv.id = nc.version_id
+join note_paths np on np.id = nv.path_id
+where length(nc.embedding) > 0 and nc.version_id in (/*SLICE:version_ids*/?)
+order by nc.version_id, nc.chunk_index
+`
+
+type ListNoteChunksWithEmbeddingsByVersionIDsRow struct {
+	VersionID   int64  `json:"version_id"`
+	ChunkIndex  int64  `json:"chunk_index"`
+	ModelID     *int64 `json:"model_id"`
+	ContentHash []byte `json:"content_hash"`
+	Content     string `json:"content"`
+	Embedding   []byte `json:"embedding"`
+	Path        string `json:"path"`
+}
+
+func (q *Queries) ListNoteChunksWithEmbeddingsByVersionIDs(ctx context.Context, versionIds []int64) ([]ListNoteChunksWithEmbeddingsByVersionIDsRow, error) {
+	query := listNoteChunksWithEmbeddingsByVersionIDs
+	var queryParams []interface{}
+	if len(versionIds) > 0 {
+		for _, v := range versionIds {
+			queryParams = append(queryParams, v)
+		}
+		query = strings.Replace(query, "/*SLICE:version_ids*/?", strings.Repeat(",?", len(versionIds))[1:], 1)
+	} else {
+		query = strings.Replace(query, "/*SLICE:version_ids*/?", "NULL", 1)
+	}
+	rows, err := q.db.QueryContext(ctx, query, queryParams...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNoteChunksWithEmbeddingsByVersionIDsRow
+	for rows.Next() {
+		var i ListNoteChunksWithEmbeddingsByVersionIDsRow
+		if err := rows.Scan(
+			&i.VersionID,
+			&i.ChunkIndex,
+			&i.ModelID,
+			&i.ContentHash,
+			&i.Content,
+			&i.Embedding,
+			&i.Path,
 		); err != nil {
 			return nil, err
 		}

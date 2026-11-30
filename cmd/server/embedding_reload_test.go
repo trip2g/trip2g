@@ -91,7 +91,7 @@ func TestEmbeddingJob_ReachesInMemoryVectors(t *testing.T) {
 	err := generatenoteversionembedding.Resolve(ctx, a, generatenoteversionembedding.Params{VersionID: versionID})
 	require.NoError(t, err)
 
-	stored, err := a.Queries.GetAllLatestNoteChunksWithEmbeddings(ctx)
+	stored, err := a.Queries.ListLatestNoteChunkKeys(ctx)
 	require.NoError(t, err)
 	require.NotEmpty(t, stored, "the job persisted chunk embeddings")
 

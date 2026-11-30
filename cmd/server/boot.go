@@ -233,11 +233,16 @@ func (a *app) seedOwnerPersonalToken(ctx context.Context) error {
 
 // createNoteLoaders builds the live and latest loaders. Only the latest
 // notes' warnings are read (admin, push, Telegram publish), so only that
-// loader runs validators.
+// loader runs validators. Both hold the same version of every note unchanged
+// since the release, so they share its chunks.
 func (a *app) createNoteLoaders() {
 	a.liveNoteLoader = noteloader.New("live", makeLiveNoteLoaderWrapper(a), a.config.MDLoaderConfig)
 	a.latestNoteLoader = noteloader.New("latest", makeLatestNoteLoaderWrapper(a), a.config.MDLoaderConfig)
 	a.latestNoteLoader.EnableValidation()
+
+	chunks := noteloader.NewChunkPool()
+	a.liveNoteLoader.SetChunkPool(chunks)
+	a.latestNoteLoader.SetChunkPool(chunks)
 }
 
 // noteLoaderBootBudget is how long each note loader may take at boot. Large

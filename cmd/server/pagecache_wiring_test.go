@@ -27,7 +27,10 @@ func (emptyNoteLoaderEnv) RawNotes(context.Context) ([]noteloader.RawNote, error
 func (emptyNoteLoaderEnv) RawAssets(context.Context) ([]noteloader.RawAsset, error) {
 	return nil, nil
 }
-func (emptyNoteLoaderEnv) RawNoteChunks(context.Context) ([]noteloader.RawNoteChunk, error) {
+func (emptyNoteLoaderEnv) RawNoteChunkKeys(context.Context) ([]noteloader.RawNoteChunkKey, error) {
+	return nil, nil
+}
+func (emptyNoteLoaderEnv) RawNoteChunksByVersionIDs(context.Context, []int64) ([]noteloader.RawNoteChunk, error) {
 	return nil, nil
 }
 func (emptyNoteLoaderEnv) RawNoteEmbeddings(context.Context) ([]noteloader.RawNoteEmbedding, error) {

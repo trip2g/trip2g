@@ -101,8 +101,13 @@ func (e *fsEnv) RawAssets(_ context.Context) ([]noteloader.RawAsset, error) {
 	return nil, nil
 }
 
-// RawNoteChunks returns nil: vector-search chunks are not needed for linting.
-func (e *fsEnv) RawNoteChunks(_ context.Context) ([]noteloader.RawNoteChunk, error) {
+// RawNoteChunkKeys returns nil: vector-search chunks are not needed for linting.
+func (e *fsEnv) RawNoteChunkKeys(_ context.Context) ([]noteloader.RawNoteChunkKey, error) {
+	return nil, nil
+}
+
+// RawNoteChunksByVersionIDs is never called: RawNoteChunkKeys lists no chunks.
+func (e *fsEnv) RawNoteChunksByVersionIDs(_ context.Context, _ []int64) ([]noteloader.RawNoteChunk, error) {
 	return nil, nil
 }
 
