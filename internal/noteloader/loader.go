@@ -317,7 +317,7 @@ func (l *Loader) Load(ctx context.Context, options LoadOptions) error {
 				Path:      note.Path,
 				PathID:    note.PathID,
 				VersionID: note.VersionID,
-				Content:   []byte(note.Content),
+				Content:   l.contentBytes(note),
 				Assets:    assetMap[note.VersionID],
 				CreatedAt: note.CreatedAt,
 			})
@@ -462,6 +462,16 @@ func (l *Loader) Load(ctx context.Context, options LoadOptions) error {
 	l.Unlock()
 
 	return nil
+}
+
+// contentBytes returns note's content, sharing the bytes of the previous
+// snapshot when they are the same instead of copying every note on each load.
+func (l *Loader) contentBytes(note RawNote) []byte {
+	old, ok := l.nvs.PathMap[note.Path]
+	if ok && string(old.Content) == note.Content {
+		return old.Content
+	}
+	return []byte(note.Content)
 }
 
 // buildAssetMap maps version_id -> note-relative asset path -> replace info.
