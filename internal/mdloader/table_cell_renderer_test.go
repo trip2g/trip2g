@@ -2,6 +2,7 @@ package mdloader_test
 
 import (
 	"bytes"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -41,4 +42,42 @@ func TestAlignedTableRendersTheSameEachTime(t *testing.T) {
 	require.Same(t, note.Ast(), second.PathMap["table.md"].Ast(), "the reload renders the cached AST")
 	require.Equal(t, note.HTML, second.PathMap["table.md"].HTML)
 	require.Equal(t, note.HTMLForHost("site.test"), second.PathMap["table.md"].HTMLForHost("site.test"))
+}
+
+// TestTableRenderLeavesTheSharedASTAlone pins, under -race, that a reload
+// rendering a table does not write the AST the previous snapshot is still
+// rendering from at request time.
+func TestTableRenderLeavesTheSharedASTAlone(t *testing.T) {
+	content := []byte("# A\n\n## T\n\n| x | y |\n|:--|--:|\n| [[b]] | 2 |\n")
+	options := func(b string) mdloader.Options {
+		return mdloader.Options{Log: &logger.TestLogger{}, Sources: []mdloader.SourceFile{
+			{Path: "a.md", PathID: 1, Content: content},
+			{Path: "b.md", PathID: 2, Content: []byte(b)},
+		}}
+	}
+
+	first, err := mdloader.Load(options("---\nsubgraph: s0\n---\n# B\n"))
+	require.NoError(t, err)
+	old := first.PathMap["a.md"]
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 20 {
+			old.PartialRenderer.Section("T")
+		}
+	}()
+
+	for i := range 20 {
+		reload := options("---\nsubgraph: s" + strconv.Itoa(i+1) + "\n---\n# B\n")
+		reload.NoteCache = func(src mdloader.SourceFile) *model.NoteView {
+			if src.Path == "a.md" {
+				return old
+			}
+			return nil
+		}
+		_, err = mdloader.Load(reload)
+		require.NoError(t, err)
+	}
+	<-done
 }
