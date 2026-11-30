@@ -3,8 +3,10 @@ package mdloader
 import (
 	"bytes"
 	"fmt"
+	"html/template"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"trip2g/internal/embedguard"
@@ -109,33 +111,10 @@ func (r *linkRenderer) enter(w util.BufWriter, n *wikilink.Node, src []byte) (as
 		r.hasDest.Store(n, struct{}{})
 		_, _ = w.WriteString(`<a`)
 
-		anchorFound := true
-		lr, ok := r.resolver.(*myLinkResolver)
-		if ok {
-			_, anchorFound = resolveHeadingAnchor(lr.nvs, lr.currentPage, n)
-		}
-
-		note := r.resolveNoteForAttributes(string(dest))
-		switch {
-		case !anchorFound || (note == nil && len(n.Target) > 0):
-			_, _ = w.WriteString(` class="wip"`)
-		case note != nil:
-			if !note.Free {
-				subgraphClasses := ""
-
-				if len(note.Subgraphs) == 0 {
-					subgraphClasses = "paywall:core"
-				} else {
-					for _, subgraph := range note.SubgraphNames {
-						subgraphClasses += " paywall-" + subgraph
-					}
-				}
-
-				_, _ = w.WriteString(` class="paywall ` + subgraphClasses + `"`)
-			}
-
-			_, _ = fmt.Fprintf(w, ` data-pid="%d"`, note.PathID)
-		}
+		lr, _ := r.resolver.(*myLinkResolver)
+		attrs := linkAttributes(r.nvs, lr, n, string(dest))
+		lr.record(renderProbe{kind: probeLinkAttrs, link: n, dest: string(dest), result: attrs})
+		_, _ = w.WriteString(attrs)
 
 		_, _ = w.WriteString(` href="`)
 		_, _ = w.Write(safeURL(dest))
@@ -232,52 +211,135 @@ func removeVersion(originalURL string) string {
 	return originalURL[:idx]
 }
 
+// linkAttributes returns the class and data-pid attributes of a wikilink to
+// dest: they tell whether the target exists, its heading does, and who can
+// read it.
+func linkAttributes(nvs *model.NoteViews, lr *myLinkResolver, n *wikilink.Node, dest string) string {
+	anchorFound := true
+	if lr != nil {
+		_, anchorFound = resolveHeadingAnchor(lr.nvs, lr.currentPage, n)
+	}
+
+	note := noteForAttributes(nvs, lr, dest)
+	switch {
+	case !anchorFound || (note == nil && len(n.Target) > 0):
+		return ` class="wip"`
+	case note != nil:
+		attrs := ""
+		if !note.Free {
+			subgraphClasses := ""
+
+			if len(note.Subgraphs) == 0 {
+				subgraphClasses = "paywall:core"
+			} else {
+				for _, subgraph := range note.SubgraphNames {
+					subgraphClasses += " paywall-" + subgraph
+				}
+			}
+
+			attrs = ` class="paywall ` + subgraphClasses + `"`
+		}
+
+		return attrs + ` data-pid="` + strconv.FormatInt(note.PathID, 10) + `"`
+	}
+	return ""
+}
+
+type embedOutcome int
+
+const (
+	embedMissing embedOutcome = iota
+	embedAsLink
+	embedCycle
+	embedInline
+)
+
+// embedPlan is what an embed of a note renders as, decided before anything is
+// written.
+type embedPlan struct {
+	outcome embedOutcome
+	note    *model.NoteView
+}
+
+func planEmbed(nvs *model.NoteViews, lr *myLinkResolver, url string) embedPlan {
+	note := nvs.GetByPath(url)
+	if note == nil && lr != nil && lr.domainRenderNotes != nil {
+		note = lr.domainRenderNotes[url]
+	}
+	if note == nil {
+		return embedPlan{outcome: embedMissing}
+	}
+
+	if lr == nil || !embedVisibleToParentReaders(lr.currentPage, note, lr.renderingPreview) {
+		return embedPlan{outcome: embedAsLink, note: note}
+	}
+
+	if lr.embedRendering[note] {
+		return embedPlan{outcome: embedCycle, note: note}
+	}
+
+	return embedPlan{outcome: embedInline, note: note}
+}
+
+func (p embedPlan) class() string {
+	class := "embedded-note"
+	if p.note.EmbededClass != "" {
+		class += " embedded-note__" + p.note.EmbededClass
+	}
+	return class
+}
+
+// result and html are what the rendered embed depends on.
+func (p embedPlan) result() string {
+	if p.outcome != embedInline {
+		return strconv.Itoa(int(p.outcome))
+	}
+	return strconv.Itoa(int(p.outcome)) + " " + strconv.FormatInt(p.note.PathID, 10) + " " + p.class()
+}
+
+func (p embedPlan) html() template.HTML {
+	if p.outcome != embedInline {
+		return ""
+	}
+	return p.note.HTML
+}
+
 func (r *linkRenderer) renderEmbed(w util.BufWriter, n *wikilink.Node, dest []byte) (ast.WalkStatus, error) {
 	url := removeVersion(string(dest))
 
-	note := r.nvs.GetByPath(url)
-	if note == nil {
-		lr, ok := r.resolver.(*myLinkResolver)
-		if ok && lr.domainRenderNotes != nil {
-			note = lr.domainRenderNotes[url]
-		}
-	}
-	if note == nil {
-		lr, ok := r.resolver.(*myLinkResolver)
-		if ok {
+	lr, _ := r.resolver.(*myLinkResolver)
+	plan := planEmbed(r.nvs, lr, url)
+	lr.record(renderProbe{kind: probeEmbed, link: n, dest: url, preview: lr != nil && lr.renderingPreview, result: plan.result(), html: plan.html()})
+
+	switch plan.outcome {
+	case embedMissing:
+		if lr != nil {
 			lr.currentPage.AddWarning(model.NoteWarningInfo, "embedded note not found: %s", url)
 		}
 
 		return ast.WalkSkipChildren, nil
-	}
 
-	lr, isLoadResolver := r.resolver.(*myLinkResolver)
-	if !isLoadResolver || !embedVisibleToParentReaders(lr.currentPage, note, lr.renderingPreview) {
+	case embedAsLink:
 		_, _ = w.WriteString(`<a href="`)
 		_, _ = w.Write(safeURL(dest))
 		_, _ = w.WriteString(`">`)
 		_, _ = w.Write(util.EscapeHTML(n.Target))
 		_, _ = w.WriteString(`</a>`)
 		return ast.WalkSkipChildren, nil
-	}
 
-	if lr.embedRendering[note] {
+	case embedCycle:
 		// The free-preview pass renders the same embed again; warn once.
 		msg := "embed cycle: " + url
 		if !hasWarningMessage(lr.currentPage, msg) {
 			lr.currentPage.AddWarning(model.NoteWarningWarning, "%s", msg)
 		}
 		return ast.WalkSkipChildren, nil
-	}
 
-	class := "embedded-note"
-	if note.EmbededClass != "" {
-		class += " embedded-note__" + note.EmbededClass
-	}
-
-	_, err := w.WriteString(`<div class="` + class + `">` + embedguard.Wrap(note.PathID, string(note.HTML)) + `</div>`)
-	if err != nil {
-		return ast.WalkStop, fmt.Errorf("failed to write embedded note HTML: %w", err)
+	case embedInline:
+		_, err := w.WriteString(`<div class="` + plan.class() + `">` + embedguard.Wrap(plan.note.PathID, string(plan.note.HTML)) + `</div>`)
+		if err != nil {
+			return ast.WalkStop, fmt.Errorf("failed to write embedded note HTML: %w", err)
+		}
 	}
 
 	return ast.WalkSkipChildren, nil
@@ -331,22 +393,19 @@ func (r *linkRenderer) exit(w util.BufWriter, n *wikilink.Node) {
 	}
 }
 
-// resolveNoteForAttributes finds the target NoteView for writing class/data-pid attributes.
+// noteForAttributes finds the target NoteView for writing class/data-pid attributes.
 // During domain re-render, dest may be a domain-specific path (e.g., "/page-b") or a
 // full cross-domain URL (e.g., "https://bar.com/path") that doesn't exist in nv.Map.
 // Falls back to domainRenderNotes on the resolver when GetByPath returns nil.
-func (r *linkRenderer) resolveNoteForAttributes(dest string) *model.NoteView {
+func noteForAttributes(nvs *model.NoteViews, lr *myLinkResolver, dest string) *model.NoteView {
 	path := removeVersion(dest)
 	// Strip anchor fragment — the map is keyed by path only, not path#anchor.
 	if idx := strings.Index(path, "#"); idx != -1 {
 		path = path[:idx]
 	}
-	note := r.nvs.GetByPath(path)
-	if note == nil {
-		lr, ok := r.resolver.(*myLinkResolver)
-		if ok && lr.domainRenderNotes != nil {
-			note = lr.domainRenderNotes[path]
-		}
+	note := nvs.GetByPath(path)
+	if note == nil && lr != nil && lr.domainRenderNotes != nil {
+		note = lr.domainRenderNotes[path]
 	}
 	return note
 }

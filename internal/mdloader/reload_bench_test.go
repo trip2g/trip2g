@@ -14,7 +14,7 @@ import (
 
 // BenchmarkReloadOneChanged prices the everyday sync: a vault of n notes is
 // loaded once, then every iteration reloads it with one note changed, reusing
-// unchanged notes through NoteCache the way noteloader does.
+// unchanged notes through NoteCache and BuildCache the way noteloader does.
 //
 //	go test ./internal/mdloader -run '^$' -bench ReloadOneChanged -benchmem
 func BenchmarkReloadOneChanged(b *testing.B) {
@@ -24,7 +24,8 @@ func BenchmarkReloadOneChanged(b *testing.B) {
 				srcs := reloadBenchSources(n, hosts)
 				log := logger.DummyLogger{}
 
-				prev, err := mdloader.Load(mdloader.Options{Sources: srcs, Log: &log, PublicURL: "https://main.test"})
+				buildCache := mdloader.NewBuildCache()
+				prev, err := mdloader.Load(mdloader.Options{Sources: srcs, Log: &log, PublicURL: "https://main.test", BuildCache: buildCache})
 				if err != nil {
 					b.Fatal(err)
 				}
@@ -35,9 +36,10 @@ func BenchmarkReloadOneChanged(b *testing.B) {
 					srcs[0].Content = reloadBenchNote(0, n, rev)
 					cache := prev
 					opts := mdloader.Options{
-						Sources:   srcs,
-						Log:       &log,
-						PublicURL: "https://main.test",
+						Sources:    srcs,
+						Log:        &log,
+						PublicURL:  "https://main.test",
+						BuildCache: buildCache,
 						NoteCache: func(src mdloader.SourceFile) *model.NoteView {
 							old, ok := cache.PathMap[src.Path]
 							if ok && bytes.Equal(old.Content, src.Content) {

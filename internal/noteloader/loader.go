@@ -136,6 +136,9 @@ type Loader struct {
 	// when neither the note's frontmatter nor the patch set changed.
 	patchCache *frontmatterpatch.ResultCache
 
+	// buildCache reuses the metadata and HTML of notes a reload did not reach.
+	buildCache *mdloader.BuildCache
+
 	// validate is set by EnableValidation. validateCache exists only then.
 	validate      bool
 	validateCache *mdloader.ValidateCache
@@ -149,6 +152,7 @@ func New(version string, env Env, config mdloader.Config) *Loader {
 		version:    version,
 		config:     config,
 		patchCache: frontmatterpatch.NewResultCache(),
+		buildCache: mdloader.NewBuildCache(),
 
 		nvs:     model.NewNoteViews(),
 		layouts: &model.Layouts{},
@@ -313,7 +317,7 @@ func (l *Loader) Load(ctx context.Context, options LoadOptions) error {
 				Path:      note.Path,
 				PathID:    note.PathID,
 				VersionID: note.VersionID,
-				Content:   []byte(note.Content),
+				Content:   l.contentBytes(note),
 				Assets:    assetMap[note.VersionID],
 				CreatedAt: note.CreatedAt,
 			})
@@ -385,6 +389,7 @@ func (l *Loader) Load(ctx context.Context, options LoadOptions) error {
 		FrontmatterPatches: l.frontmatterPatches,
 		ChartData:          l.chartData,
 		PatchCache:         l.patchCache,
+		BuildCache:         l.buildCache,
 		Validate:           l.validate,
 		ValidateCache:      l.validateCache,
 
@@ -457,6 +462,16 @@ func (l *Loader) Load(ctx context.Context, options LoadOptions) error {
 	l.Unlock()
 
 	return nil
+}
+
+// contentBytes returns note's content, sharing the bytes of the previous
+// snapshot when they are the same instead of copying every note on each load.
+func (l *Loader) contentBytes(note RawNote) []byte {
+	old, ok := l.nvs.PathMap[note.Path]
+	if ok && string(old.Content) == note.Content {
+		return old.Content
+	}
+	return []byte(note.Content)
 }
 
 // buildAssetMap maps version_id -> note-relative asset path -> replace info.

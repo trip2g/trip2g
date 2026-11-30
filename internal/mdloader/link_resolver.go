@@ -2,6 +2,7 @@ package mdloader
 
 import (
 	"bytes"
+	"html/template"
 	"strings"
 	"sync"
 	"trip2g/internal/logger"
@@ -38,6 +39,35 @@ type myLinkResolver struct {
 	// chartData supplies cached rows for url/internal datachart sources; nil if
 	// the host app didn't wire a provider.
 	chartData ChartDataProvider
+
+	// probes collects what the note being rendered learns from other notes;
+	// nil outside a load render. See BuildCache.
+	probes *[]renderProbe
+}
+
+func (r *myLinkResolver) record(probe renderProbe) {
+	if r == nil || r.probes == nil {
+		return
+	}
+	*r.probes = append(*r.probes, probe)
+}
+
+// answer asks again what probe asked, against the current load.
+func (r *myLinkResolver) answer(probe renderProbe) (string, template.HTML) {
+	r.renderingPreview = probe.preview
+	defer func() { r.renderingPreview = false }()
+
+	switch probe.kind {
+	case probeAnchor:
+		fragment, _ := resolveHeadingAnchor(r.nvs, r.currentPage, probe.link)
+		return fragment, ""
+	case probeLinkAttrs:
+		return linkAttributes(r.nvs, r, probe.link, probe.dest), ""
+	case probeEmbed:
+		plan := planEmbed(r.nvs, r, probe.dest)
+		return plan.result(), plan.html()
+	}
+	return "", ""
 }
 
 const _html = ".html"
@@ -66,6 +96,7 @@ func (r *myLinkResolver) ResolveWikilink(n *wikilink.Node) ([]byte, error) {
 	}
 
 	fragment, _ := resolveHeadingAnchor(r.nvs, r.currentPage, n)
+	r.record(renderProbe{kind: probeAnchor, link: n, preview: r.renderingPreview, result: fragment})
 
 	dest := make([]byte, len(target)+len(_hash)+len(fragment))
 	var i int
