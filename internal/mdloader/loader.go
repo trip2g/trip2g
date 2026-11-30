@@ -150,6 +150,7 @@ func Load(options Options) (*model.NoteViews, error) {
 		renderer.WithNodeRenderers(util.Prioritized(&linkRenderer{resolver: ldr.linkResolver, nvs: ldr.nvs}, 198)),
 		renderer.WithNodeRenderers(util.Prioritized(newImageRenderer(ldr.linkResolver), 199)),
 		renderer.WithNodeRenderers(util.Prioritized(&headingRenderer{}, 200)),
+		renderer.WithNodeRenderers(util.Prioritized(newTableCellRenderer(), 201)),
 	}
 
 	if !options.Config.SoftWraps {
