@@ -32,10 +32,10 @@ const secretIntro = "SECRET-INTRO-MARKER the closed body starts right here"
 
 // TestPaywalledNoteBodyNeverLeaksIntoMeta pins the fix for a content leak: the
 // meta description is derived from the note's first paragraph, and it was built
-// before the paywall / sign-in wall branch ran — so an anonymous GET of a closed
-// note answered 200 with that paragraph in <meta name="description">, in
-// og:description and once more through OGTagsSorted. The title is shown on
-// purpose; the body is not.
+// before the paywall branch ran — so an anonymous GET of a closed note answered
+// 200 with that paragraph in <meta name="description">, in og:description and
+// once more through OGTagsSorted. The paywall of a note on sale shows its title
+// on purpose; the body is not.
 func TestPaywalledNoteBodyNeverLeaksIntoMeta(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -45,15 +45,6 @@ func TestPaywalledNoteBodyNeverLeaksIntoMeta(t *testing.T) {
 			name:  "paywall (non-free note)",
 			setup: func(note *model.NoteView) { note.Free = false },
 		},
-		{
-			name: "sign-in wall (require_signin subgraph)",
-			setup: func(note *model.NoteView) {
-				note.Free = false
-				note.Subgraphs = map[string]*model.NoteSubgraph{
-					"members": {Name: "members", RequireSignin: true},
-				}
-			},
-		},
 	}
 
 	for _, tc := range cases {
@@ -62,6 +53,7 @@ func TestPaywalledNoteBodyNeverLeaksIntoMeta(t *testing.T) {
 			note.PartialRenderer = leakPartialRenderer{intro: secretIntro}
 			tc.setup(note)
 			env, _, _ := cacheTestEnv(views, nil)
+			sellAccess(env)
 
 			ctx := newReqCtx(reqOpts{})
 			runHandle(t, env, ctx, nil)
@@ -79,6 +71,7 @@ func TestPaywalledNoteBodyNeverLeaksIntoMeta(t *testing.T) {
 		note.PartialRenderer = leakPartialRenderer{intro: secretIntro}
 		note.Description = ptrTo("Teaser written for the paywall page")
 		env, _, _ := cacheTestEnv(views, nil)
+		sellAccess(env)
 
 		ctx := newReqCtx(reqOpts{})
 		runHandle(t, env, ctx, nil)

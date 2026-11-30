@@ -693,6 +693,7 @@ func seedEdgePair(t *testing.T) *edgePair {
 
 	peer := newSite(t, "peer")
 	require.NoError(t, peer.app.WriteQueries.InsertSubgraph(ctx, "shared"))
+	sellSubgraph(t, peer.app, "shared")
 	insertLatestNote(t, peer.app, "index.md", "---\nfree: true\n---\nzzfrontzz\n")
 	insertLatestNote(t, peer.app, "shared.md", "---\nsubgraph: shared\n---\nzzsharedzz\n")
 	peer.load(t)
@@ -1208,7 +1209,7 @@ func TestSecurityTheDocumentedPatchClosesNotesWithNoSubgraphToAGuest(t *testing.
 	s.peer.load(t)
 
 	after := b.get(t, s.peer, "/plain")
-	require.Equal(t, http.StatusForbidden, after.status, "with the patch the same guest is refused")
+	require.Equal(t, http.StatusNotFound, after.status, "with the patch the note does not exist for the same guest")
 	require.NotContains(t, after.body, "zzplainzz")
 	require.Equal(t, "200[shared]", b.page(t, s.peer, "/shared"), "and still reads what the edge grants")
 }

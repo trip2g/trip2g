@@ -110,6 +110,9 @@ func cacheTestEnv(views *model.NoteViews, layouts *model.Layouts) (*EnvMock, *pa
 		LastUserNoteViewFunc: func(ctx context.Context, arg db.LastUserNoteViewParams) (db.LastUserNoteViewRow, error) {
 			return db.LastUserNoteViewRow{}, nil
 		},
+		ListActiveOffersBySubgraphNamesFunc: func(ctx context.Context, subgraphs []string) ([]db.Offer, error) {
+			return nil, nil
+		},
 		ReaderMovesActiveFunc: func() bool { return false },
 		ConfigEpochFunc:       func() uint64 { return *epoch },
 		CachedPageFunc:        pc.Get,
@@ -156,10 +159,26 @@ func newReqCtx(o reqOpts) *fasthttp.RequestCtx {
 
 func runHandle(t *testing.T, env *EnvMock, ctx *fasthttp.RequestCtx, token *usertoken.Data) {
 	t.Helper()
-	req := &appreq.Request{Req: ctx, Env: env}
+	req := &appreq.Request{Req: ctx, Env: pageEnv{env}}
 	req.SetUserToken(token)
 	_, err := rendernotepage.Endpoint{}.Handle(req)
 	require.NoError(t, err)
+}
+
+// sellAccess puts every note of env on sale, which earns a closed note its
+// paywall page.
+func sellAccess(env *EnvMock) {
+	env.ListActiveOffersBySubgraphNamesFunc = func(context.Context, []string) ([]db.Offer, error) {
+		return []db.Offer{{ID: 1, PublicID: "offer"}}, nil
+	}
+}
+
+// pageEnv lets a handled request fall through to the real not-found page.
+type pageEnv struct {
+	*EnvMock
+}
+
+func (pageEnv) TrackNotFound(string, string) {
 }
 
 func body(t *testing.T, ctx *fasthttp.RequestCtx) []byte {

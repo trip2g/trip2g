@@ -15,6 +15,7 @@ import (
 	"trip2g/internal/appreq"
 	"trip2g/internal/case/renderlayout"
 	"trip2g/internal/case/runnotequery"
+	"trip2g/internal/case/vieweroffers"
 	"trip2g/internal/db"
 	"trip2g/internal/embedguard"
 	"trip2g/internal/features"
@@ -57,6 +58,7 @@ type Env interface {
 	SiteConfig(ctx context.Context) model.SiteConfig
 	SiteTitleTemplate() string
 	CanReadNote(ctx context.Context, note *model.NoteView) (bool, error)
+	vieweroffers.NoteOffersEnv
 	runnotequery.Env
 	GetTelegramChatName(ctx context.Context, telegramChatID int64) (string, error)
 	GetTelegramPostLinksByNoteVersionID(
@@ -172,6 +174,8 @@ func (r *Response) SidebarHTML(sidebar *model.NoteView) template.HTML {
 	return template.HTML(stripped) //nolint:gosec // the note's own HTML minus what the viewer cannot read
 }
 
+// ErrNotFound also answers for a note the viewer may not read and nobody
+// sells: such a note does not exist for that viewer, title included.
 var ErrNotFound = errors.New("page not found")
 
 const (
@@ -187,13 +191,12 @@ func (e *PaywallError) Error() string {
 	return fmt.Sprintf("paywall: %s", e.Message)
 }
 
-// SigninWallError is returned when a guest visits a page that requires sign-in.
-type SigninWallError struct {
-	Message string
-}
+// SigninWallError answers a guest on a note any signed-in reader may read. It
+// carries nothing of the note: the wall shows only the sign-in form.
+type SigninWallError struct{}
 
 func (e *SigninWallError) Error() string {
-	return e.Message
+	return "sign in required"
 }
 
 var systemRE = regexp.MustCompile(`\/_`)
@@ -258,11 +261,12 @@ func Resolve(ctx context.Context, env Env, request Request) (*Response, error) {
 			return &response, nil
 		}
 
-		trimmed := strings.TrimSuffix(path, "/")
-		if trimmed != path && resolveNote(notes, request.Host, trimmed, publicURL) != nil {
-			response.WithoutTrailingSlash = trimmed
+		withoutSlash, err := servedWithoutTrailingSlash(ctx, env, request, notes, publicURL)
+		if err != nil {
+			return &response, err
 		}
 
+		response.WithoutTrailingSlash = withoutSlash
 		return &response, ErrNotFound
 	}
 
@@ -276,6 +280,11 @@ func Resolve(ctx context.Context, env Env, request Request) (*Response, error) {
 	// TODO: extract subgraphs
 	// TODO: hide all _* pages (system)
 	// TODO: add hideSidebar logic
+
+	hasAccess, err := canSee(ctx, env, request, note)
+	if err != nil {
+		return &response, err
+	}
 
 	response.Title = formatTitle(note.Title, env.SiteTitleTemplate())
 	response.Note = note
@@ -301,19 +310,10 @@ func Resolve(ctx context.Context, env Env, request Request) (*Response, error) {
 		note = &noteCopy
 	}
 
-	// A scoped token carries no session; its read patterns, checked by
-	// CanReadNote below, are the whole answer.
-	if request.UserToken == nil && !appreq.Scoped(ctx) && !note.IsAnonymouslyReadable() {
-		if note.RequiresSignin() {
-			return &response, &SigninWallError{Message: "Sign in required"}
-		}
-		return &response, &PaywallError{Message: "Need auth"}
-	}
-
 	if request.UserToken != nil {
 		response.UserRole = request.UserToken.Role
 
-		err := handleUserToken(
+		err = handleUserToken(
 			ctx,
 			env,
 			request.UserToken,
@@ -327,18 +327,99 @@ func Resolve(ctx context.Context, env Env, request Request) (*Response, error) {
 		}
 	}
 
-	hasAccess, err := env.CanReadNote(ctx, note)
-	if err != nil {
-		return &response, fmt.Errorf("failed to check note access: %w", err)
-	}
-
 	if !hasAccess {
+		if request.UserToken == nil {
+			return &response, &PaywallError{Message: "Need auth"}
+		}
+
 		return &response, &PaywallError{Message: "Need subscription"}
 	}
 
 	response.TelegramLinks = resolveTelegramLinks(ctx, env, note)
 
 	return &response, nil
+}
+
+// canRead reports whether the viewer may read note. A scoped token carries no
+// session; its read patterns, checked by CanReadNote, are the whole answer.
+func canRead(ctx context.Context, env Env, request Request, note *model.NoteView) (bool, error) {
+	if request.UserToken == nil && !appreq.Scoped(ctx) && !note.IsAnonymouslyReadable() {
+		return false, nil
+	}
+
+	hasAccess, err := env.CanReadNote(ctx, note)
+	if err != nil {
+		return false, fmt.Errorf("failed to check note access: %w", err)
+	}
+
+	return hasAccess, nil
+}
+
+// onSale reports whether an active offer sells access to note, which is what
+// earns a note the viewer may not read its paywall page.
+func onSale(ctx context.Context, env Env, note *model.NoteView) (bool, error) {
+	offers, err := vieweroffers.NoteOffers(ctx, env, note)
+	if err != nil {
+		return false, fmt.Errorf("failed to list note offers: %w", err)
+	}
+
+	return len(offers) > 0, nil
+}
+
+// canSee reports whether the viewer may read note. It answers
+// SigninWallError when a guest only has to sign in to read it, and ErrNotFound
+// when the viewer may neither read it nor buy it.
+func canSee(ctx context.Context, env Env, request Request, note *model.NoteView) (bool, error) {
+	hasAccess, err := canRead(ctx, env, request, note)
+	if err != nil || hasAccess {
+		return hasAccess, err
+	}
+
+	if request.UserToken == nil && !appreq.Scoped(ctx) && note.RequiresSignin() {
+		return false, &SigninWallError{}
+	}
+
+	sold, err := onSale(ctx, env, note)
+	if err != nil {
+		return false, err
+	}
+
+	if !sold {
+		return false, ErrNotFound
+	}
+
+	return false, nil
+}
+
+// servedWithoutTrailingSlash names the path without its trailing slash when
+// the viewer may see the note served there, and "" otherwise.
+func servedWithoutTrailingSlash(
+	ctx context.Context,
+	env Env,
+	request Request,
+	notes *model.NoteViews,
+	publicURL string,
+) (string, error) {
+	trimmed := strings.TrimSuffix(request.Path, "/")
+	if trimmed == request.Path {
+		return "", nil
+	}
+
+	note := resolveNote(notes, request.Host, trimmed, publicURL)
+	if note == nil {
+		return "", nil
+	}
+
+	_, err := canSee(ctx, env, request, note)
+	var signinWallErr *SigninWallError
+	if err == nil || errors.As(err, &signinWallErr) {
+		return trimmed, nil
+	}
+	if errors.Is(err, ErrNotFound) {
+		return "", nil
+	}
+
+	return "", err
 }
 
 func resolveTelegramLinks(ctx context.Context, env Env, note *model.NoteView) []model.TelegramPostLink {

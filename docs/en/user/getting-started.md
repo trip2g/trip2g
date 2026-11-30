@@ -107,7 +107,7 @@ The underscore prefix keeps `_index` at the top of the file list in Obsidian.
 
 **Sync the note:**
 
-Click the sync button. Open your site — you will see the text. Only you can see it because you are logged in as admin. Visitors (try an incognito window) see the page title and a sign-in wall, not the content.
+Click the sync button. Open your site — you will see the text. Only you can see it because you are logged in as admin. Visitors (try an incognito window) get a "Page not found" page: a closed note shows nothing of itself, not even its title.
 
 **Make the page public:**
 

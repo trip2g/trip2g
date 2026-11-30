@@ -83,7 +83,7 @@ func TestFederationGuestAccessMatrix(t *testing.T) {
 		require.Equal(t, "open-closed.md", n6.path)
 		require.Equal(t, "200[n2]", m.pageCell(t, "fg-elsewhere", n2))
 		require.Equal(t, "200[n6]", m.pageCell(t, "fg-elsewhere", n6))
-		require.Equal(t, "403:notshared[]", m.pageCell(t, "fg-none", n2))
+		require.Equal(t, "404[]", m.pageCell(t, "fg-none", n2))
 		require.Equal(t, "403:notshared[]", m.pageCell(t, "fg-none", n6))
 	})
 
@@ -148,7 +148,7 @@ n10  fg-elsewhere page=200[n10] gql=[n10] search=[n10] query=+ mcp=403 asset=200
 n10  fg-none      page=200[n10] gql=[n10] search=[n10] query=+ mcp=403 asset=200 cache=- rss=- similar=[n10]
 n10  fg-paid      page=200[n10] gql=[n10] search=[n10] query=+ mcp=403 asset=200 cache=- rss=- similar=[n10]
 n2   fg-elsewhere page=200[n2] gql=[n2] search=[n2] query=+ mcp=403 asset=200 cache=- rss=- similar=[n2]
-n2   fg-none      page=403:notshared[] gql=error search=[] query=- mcp=403 asset=403 cache=- rss=- similar=-
+n2   fg-none      page=404[] gql=error search=[] query=- mcp=403 asset=403 cache=- rss=- similar=-
 n2   fg-paid      page=200[n2] gql=[n2] search=[n2] query=+ mcp=403 asset=200 cache=- rss=- similar=[n2]
 n3   fg-elsewhere page=200[n3] gql=[n3] search=[n3] query=+ mcp=403 asset=200 cache=- rss=[n3] similar=[n3]
 n3   fg-none      page=200[n3] gql=[n3] search=[n3] query=+ mcp=403 asset=200 cache=- rss=[n3] similar=[n3]

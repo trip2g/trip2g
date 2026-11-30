@@ -1293,6 +1293,9 @@ func TestResolve_NonFreeNoteWithSubgraph(t *testing.T) {
 						// as the paywall check happens before CanReadNote
 						return true, nil
 					},
+					ListActiveOffersBySubgraphNamesFunc: func(ctx context.Context, subgraphs []string) ([]db.Offer, error) {
+						return []db.Offer{{ID: 1}}, nil
+					},
 				}
 			},
 			wantErr:       true,
@@ -1349,6 +1352,9 @@ func TestResolve_NonFreeNoteWithSubgraph(t *testing.T) {
 					CanReadNoteFunc: func(ctx context.Context, note *model.NoteView) (bool, error) {
 						// User without subgraph access should be denied
 						return false, nil
+					},
+					ListActiveOffersBySubgraphNamesFunc: func(ctx context.Context, subgraphs []string) ([]db.Offer, error) {
+						return []db.Offer{{ID: 1}}, nil
 					},
 				}
 			},
@@ -1583,7 +1589,17 @@ func TestResolve_SigninWall(t *testing.T) {
 			GetTelegramPostLinksByNoteVersionIDFunc: func(ctx context.Context, arg db.GetTelegramPostLinksByNoteVersionIDParams) ([]db.GetTelegramPostLinksByNoteVersionIDRow, error) {
 				return nil, nil
 			},
+			ListActiveOffersBySubgraphNamesFunc: func(ctx context.Context, subgraphs []string) ([]db.Offer, error) {
+				return nil, nil
+			},
 		}
+	}
+
+	onSale := func(env *EnvMock) *EnvMock {
+		env.ListActiveOffersBySubgraphNamesFunc = func(ctx context.Context, subgraphs []string) ([]db.Offer, error) {
+			return []db.Offer{{ID: 1}}, nil
+		}
+		return env
 	}
 
 	// authedEnv returns a base env extended with methods needed when a UserToken is present.
@@ -1607,7 +1623,8 @@ func TestResolve_SigninWall(t *testing.T) {
 		note        *model.NoteView
 		userToken   *usertoken.Data
 		envFunc     func(nv *model.NoteViews) *EnvMock
-		wantSignin  bool // expect *SigninWallError
+		wantSignin  bool // expect *SigninWallError and no trace of the note
+		wantHidden  bool // expect ErrNotFound and no trace of the note
 		wantPaywall bool // expect *PaywallError
 		wantNoError bool // expect nil error
 	}{
@@ -1639,7 +1656,7 @@ func TestResolve_SigninWall(t *testing.T) {
 			wantNoError: true,
 		},
 		{
-			name: "guest + require_signin + non-free -> SigninWallError not PaywallError",
+			name: "guest + require_signin + non-free -> sign-in wall without the note",
 			note: makeNote(false, map[string]*model.NoteSubgraph{
 				"members": {Name: "members", RequireSignin: true},
 			}),
@@ -1648,22 +1665,40 @@ func TestResolve_SigninWall(t *testing.T) {
 			wantSignin: true,
 		},
 		{
-			name: "authenticated user without subscription + non-free + require_signin -> PaywallError",
+			name: "authenticated user without access + nothing on sale -> not found",
+			note: makeNote(false, map[string]*model.NoteSubgraph{
+				"members": {Name: "members", RequireSignin: true},
+			}),
+			userToken:  &usertoken.Data{ID: 3, Role: "user"},
+			envFunc:    func(nv *model.NoteViews) *EnvMock { return authedEnv(nv, false) },
+			wantHidden: true,
+		},
+		{
+			name: "authenticated user without access + on sale -> PaywallError",
 			note: makeNote(false, map[string]*model.NoteSubgraph{
 				"members": {Name: "members", RequireSignin: true},
 			}),
 			userToken:   &usertoken.Data{ID: 3, Role: "user"},
-			envFunc:     func(nv *model.NoteViews) *EnvMock { return authedEnv(nv, false) },
+			envFunc:     func(nv *model.NoteViews) *EnvMock { return onSale(authedEnv(nv, false)) },
 			wantPaywall: true,
 		},
 		{
-			name: "guest + mixed subgraphs one require_signin one not + non-free -> SigninWallError",
+			name: "guest + non-free + on sale -> PaywallError",
+			note: makeNote(false, map[string]*model.NoteSubgraph{
+				"public": {Name: "public", RequireSignin: false},
+			}),
+			userToken:   nil,
+			envFunc:     func(nv *model.NoteViews) *EnvMock { return onSale(baseEnv(nv)) },
+			wantPaywall: true,
+		},
+		{
+			name: "guest + mixed subgraphs one require_signin one not + non-free -> sign-in wall without the note",
 			note: makeNote(false, map[string]*model.NoteSubgraph{
 				"public":  {Name: "public", RequireSignin: false},
 				"members": {Name: "members", RequireSignin: true},
 			}),
 			userToken:  nil,
-			envFunc:    func(nv *model.NoteViews) *EnvMock { return baseEnv(nv) },
+			envFunc:    func(nv *model.NoteViews) *EnvMock { return onSale(baseEnv(nv)) },
 			wantSignin: true,
 		},
 		{
@@ -1691,11 +1726,16 @@ func TestResolve_SigninWall(t *testing.T) {
 
 			switch {
 			case tt.wantSignin:
-				require.Error(t, err)
 				var signinErr *rendernotepage.SigninWallError
-				require.ErrorAs(t, err, &signinErr, "expected *SigninWallError, got %T: %v", err, err)
-				var paywallErr *rendernotepage.PaywallError
-				require.NotErrorAs(t, err, &paywallErr, "expected SigninWallError, not PaywallError")
+				require.ErrorAs(t, err, &signinErr)
+				require.Nil(t, resp.Note)
+				require.Nil(t, resp.NoteView)
+				require.Empty(t, resp.Title)
+			case tt.wantHidden:
+				require.ErrorIs(t, err, rendernotepage.ErrNotFound)
+				require.Nil(t, resp.Note)
+				require.Nil(t, resp.NoteView)
+				require.Empty(t, resp.Title)
 			case tt.wantPaywall:
 				require.Error(t, err)
 				var paywallErr *rendernotepage.PaywallError

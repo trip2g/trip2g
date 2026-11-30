@@ -176,6 +176,7 @@ func seedFreeNoteMatrix(t *testing.T) *freeNoteMatrix {
 	signinParams := db.UpdateAdminSubgraphParams{ID: members.ID, RequireSignin: true}
 	_, err = a.WriteQueries.UpdateAdminSubgraph(ctx, signinParams)
 	require.NoError(t, err)
+	sellSubgraph(t, a, "paid")
 
 	m := &freeNoteMatrix{
 		app:   a,
@@ -206,6 +207,25 @@ func seedFreeNoteMatrix(t *testing.T) *freeNoteMatrix {
 	m.handler = a.requestHandler()
 
 	return m
+}
+
+// sellSubgraph puts an active offer on the subgraph, which earns its closed
+// notes a paywall page instead of a 404.
+func sellSubgraph(t *testing.T, a *app, name string) {
+	t.Helper()
+	ctx := context.Background()
+
+	subgraph, err := a.Queries.SubgraphByName(ctx, name)
+	require.NoError(t, err)
+
+	price := 10.0
+	offerParams := db.InsertOfferParams{PublicID: "offer-" + name, PriceUsd: &price}
+	offer, err := a.WriteQueries.InsertOffer(ctx, offerParams)
+	require.NoError(t, err)
+
+	linkParams := db.InsertOfferSubgraphParams{OfferID: offer.ID, SubgraphID: subgraph.ID}
+	err = a.WriteQueries.InsertOfferSubgraph(ctx, linkParams)
+	require.NoError(t, err)
 }
 
 func (m *freeNoteMatrix) seedNotes(t *testing.T) {

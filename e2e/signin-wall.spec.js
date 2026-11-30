@@ -90,7 +90,9 @@ test.describe('Sign-in Wall', () => {
     }
   });
 
-  test('guest sees sign-in wall on require_signin page', async ({ browser }) => {
+  const NOTE_TITLE = 'Sign-in Wall Test Page';
+
+  test('guest sees sign-in wall on require_signin page, and nothing of the note', async ({ browser }) => {
     if (subgraphId === null) {
       test.skip(true, 'signin_required subgraph not found in test DB');
       return;
@@ -102,15 +104,23 @@ test.describe('Sign-in Wall', () => {
     const page = await context.newPage();
 
     try {
-      await page.goto('/signin_wall');
+      const response = await page.goto('/signin_wall');
+      expect(response?.status()).toBe(401);
+
+      const html = (await response?.text()) ?? '';
+      expect(html).not.toContain(NOTE_TITLE);
+      expect(html).not.toContain('This page requires sign-in to view');
+      expect(JSON.stringify(response?.headers() ?? {})).not.toContain(NOTE_TITLE);
+
       await page.waitForTimeout(1000);
 
       // Sign-in wall widget should be visible
       const signinWall = page.locator('mol_view[trip2g_user_signinwall_container]');
       await expect(signinWall).toBeVisible();
 
-      // Note title should be rendered above the wall
-      await expect(page.locator('h1.content__title').first()).toBeVisible();
+      // The wall names nothing of the note
+      await expect(page.locator('h1.content__title')).toHaveCount(0);
+      await expect(page).not.toHaveTitle(new RegExp(NOTE_TITLE));
 
       // Email input should be visible inside the sign-in wall (use signinwall-specific selector)
       await expect(page.locator('input[trip2g_user_signinwall_auth_emailform_email_control]')).toBeVisible();
@@ -156,6 +166,9 @@ test.describe('Sign-in Wall', () => {
 
       // Sign-in wall should no longer be shown
       await expect(page.locator('div#signinwall[mol_view_root="$trip2g_user_signinwall"]')).not.toBeVisible();
+
+      // The signed-in reader gets the note itself
+      await expect(page.getByText('This page requires sign-in to view')).toBeVisible();
     } finally {
       await context.close();
     }

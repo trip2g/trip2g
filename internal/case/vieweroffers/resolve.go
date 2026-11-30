@@ -12,11 +12,28 @@ import (
 //go:generate go tool github.com/matryer/moq -out mocks_test.go . Env
 
 type Env interface {
+	NoteOffersEnv
 	GetLatestConfigBool(ctx context.Context, valueID string) (db.GetLatestConfigBoolRow, error)
 	LatestNoteViews() *appmodel.NoteViews
+	ListEnabledTgBots(ctx context.Context) ([]db.TgBot, error)
+}
+
+type NoteOffersEnv interface {
 	LiveNoteViews() *appmodel.NoteViews
 	ListActiveOffersBySubgraphNames(ctx context.Context, subgraphs []string) ([]db.Offer, error)
-	ListEnabledTgBots(ctx context.Context) ([]db.TgBot, error)
+}
+
+// NoteOffers lists the active offers that sell access to note. A note outside
+// every subgraph opens to any subscriber, so every subgraph's offers sell it.
+func NoteOffers(ctx context.Context, env NoteOffersEnv, note *appmodel.NoteView) ([]db.Offer, error) {
+	subgraphNames := note.SubgraphNames
+	if len(subgraphNames) == 0 {
+		for name := range env.LiveNoteViews().Subgraphs {
+			subgraphNames = append(subgraphNames, name)
+		}
+	}
+
+	return env.ListActiveOffersBySubgraphNames(ctx, subgraphNames)
 }
 
 func Resolve(ctx context.Context, env Env, filter model.ViewerOffersFilter) (model.ViewerOffers, error) {
@@ -41,16 +58,7 @@ func Resolve(ctx context.Context, env Env, filter model.ViewerOffersFilter) (mod
 		return nil, nil
 	}
 
-	subgraphNames := note.SubgraphNames
-	if len(subgraphNames) == 0 {
-		subgraphs := env.LiveNoteViews().Subgraphs
-
-		for name := range subgraphs {
-			subgraphNames = append(subgraphNames, name)
-		}
-	}
-
-	offers, err := env.ListActiveOffersBySubgraphNames(ctx, subgraphNames)
+	offers, err := NoteOffers(ctx, env, note)
 	if err != nil {
 		return nil, err
 	}
