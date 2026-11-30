@@ -1343,21 +1343,33 @@ select version_id, chunk_index, model_id, content_hash
   from note_version_chunks
  where version_id in (sqlc.slice('version_ids'));
 
--- name: GetAllLatestNoteChunksWithEmbeddings :many
-select nc.version_id, nc.chunk_index, nc.content, nc.embedding, np.value as path
+-- name: ListLatestNoteChunkKeys :many
+-- Everything that tells a stored chunk apart, without its text and vector:
+-- the embedding job rewrites a chunk only with a new content hash or model.
+select nc.version_id, nc.chunk_index, nc.model_id, nc.content_hash, np.value as path
 from note_paths np
 join note_versions nv on np.id = nv.path_id and np.version_count = nv.version
 join note_version_chunks nc on nv.id = nc.version_id
-where nc.embedding is not null and np.hidden_by is null;
+where length(nc.embedding) > 0 and np.hidden_by is null
+order by nc.version_id, nc.chunk_index;
 
--- name: GetAllLiveNoteChunksWithEmbeddings :many
-select nc.version_id, nc.chunk_index, nc.content, nc.embedding, np.value as path
+-- name: ListLiveNoteChunkKeys :many
+select nc.version_id, nc.chunk_index, nc.model_id, nc.content_hash, np.value as path
 from note_paths np
 join note_versions nv on np.id = nv.path_id
 join release_note_versions rnv on nv.id = rnv.note_version_id
 join releases r on rnv.release_id = r.id
 join note_version_chunks nc on nv.id = nc.version_id
-where nc.embedding is not null and r.is_live = true;
+where length(nc.embedding) > 0 and r.is_live = true
+order by nc.version_id, nc.chunk_index;
+
+-- name: ListNoteChunksWithEmbeddingsByVersionIDs :many
+select nc.version_id, nc.chunk_index, nc.model_id, nc.content_hash, nc.content, nc.embedding, np.value as path
+from note_version_chunks nc
+join note_versions nv on nv.id = nc.version_id
+join note_paths np on np.id = nv.path_id
+where length(nc.embedding) > 0 and nc.version_id in (sqlc.slice('version_ids'))
+order by nc.version_id, nc.chunk_index;
 
 -- name: GetActiveGoogleOAuthCredentials :one
 select * from google_oauth_credentials where active = true limit 1;

@@ -21,14 +21,14 @@ import (
 // Override RequireSigninFunc to simulate DB subgraph changes between loads.
 func makeMinimalEnv(notes []noteloader.RawNote, requireSignin func() bool) *EnvMock {
 	return &EnvMock{
-		RawNotesFunc:        func(_ context.Context) ([]noteloader.RawNote, error) { return notes, nil },
-		RawAssetsFunc:       func(_ context.Context) ([]noteloader.RawAsset, error) { return nil, nil },
-		RawNoteChunksFunc:   func(_ context.Context) ([]noteloader.RawNoteChunk, error) { return nil, nil },
-		NoteAssetExistsFunc: func(_ context.Context, _ db.NoteAsset) (bool, error) { return false, nil },
-		NoteAssetPathFunc:   func(_ db.NoteAsset) string { return "" },
-		PublicURLFunc:       func() string { return "https://example.com" },
-		LoggerFunc:          func() logger.Logger { return &logger.TestLogger{} },
-		IsDevModeFunc:       func() bool { return false },
+		RawNotesFunc:         func(_ context.Context) ([]noteloader.RawNote, error) { return notes, nil },
+		RawAssetsFunc:        func(_ context.Context) ([]noteloader.RawAsset, error) { return nil, nil },
+		RawNoteChunkKeysFunc: func(_ context.Context) ([]noteloader.RawNoteChunkKey, error) { return nil, nil },
+		NoteAssetExistsFunc:  func(_ context.Context, _ db.NoteAsset) (bool, error) { return false, nil },
+		NoteAssetPathFunc:    func(_ db.NoteAsset) string { return "" },
+		PublicURLFunc:        func() string { return "https://example.com" },
+		LoggerFunc:           func() logger.Logger { return &logger.TestLogger{} },
+		IsDevModeFunc:        func() bool { return false },
 		LoadFrontmatterPatchesFunc: func(_ context.Context) ([]frontmatterpatch.CompiledPatch, error) {
 			return nil, nil
 		},
@@ -181,10 +181,8 @@ func TestLoader_DeadlineDuringMarkdownDoesNotFailDBReads(t *testing.T) {
 	env.ListAllSubgraphsFunc = func(ctx context.Context) ([]db.Subgraph, error) {
 		return nil, ctx.Err()
 	}
-	env.RawNoteChunksFunc = func(ctx context.Context) ([]noteloader.RawNoteChunk, error) {
-		chunk := noteloader.RawNoteChunk{VersionID: 1, Path: "note.md", Embedding: []byte{0, 0, 128, 63}}
-		return []noteloader.RawNoteChunk{chunk}, ctx.Err()
-	}
+	chunk := noteloader.RawNoteChunk{VersionID: 1, Path: "note.md", Embedding: []byte{0, 0, 128, 63}}
+	serveChunks(env, func() []noteloader.RawNoteChunk { return []noteloader.RawNoteChunk{chunk} })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

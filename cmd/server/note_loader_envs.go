@@ -11,38 +11,38 @@ import (
 	"trip2g/internal/noteloader"
 )
 
-func rawNoteChunksFromLatest(ctx context.Context, a *app) ([]noteloader.RawNoteChunk, error) {
-	rows, err := a.GetAllLatestNoteChunksWithEmbeddings(ctx)
+func rawNoteChunkKeysFromLatest(ctx context.Context, a *app) ([]noteloader.RawNoteChunkKey, error) {
+	rows, err := a.ListLatestNoteChunkKeys(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get latest note chunks: %w", err)
+		return nil, fmt.Errorf("failed to list latest note chunks: %w", err)
 	}
-	res := make([]noteloader.RawNoteChunk, len(rows))
+	res := make([]noteloader.RawNoteChunkKey, len(rows))
 	for i, r := range rows {
-		res[i] = noteloader.RawNoteChunk{
-			VersionID:  r.VersionID,
-			ChunkIndex: r.ChunkIndex,
-			Content:    r.Content,
-			Embedding:  r.Embedding,
-			Path:       r.Path,
-		}
+		res[i] = noteloader.RawNoteChunkKey(r)
 	}
 	return res, nil
 }
 
-func rawNoteChunksFromLive(ctx context.Context, a *app) ([]noteloader.RawNoteChunk, error) {
-	rows, err := a.GetAllLiveNoteChunksWithEmbeddings(ctx)
+func rawNoteChunkKeysFromLive(ctx context.Context, a *app) ([]noteloader.RawNoteChunkKey, error) {
+	rows, err := a.ListLiveNoteChunkKeys(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get live note chunks: %w", err)
+		return nil, fmt.Errorf("failed to list live note chunks: %w", err)
+	}
+	res := make([]noteloader.RawNoteChunkKey, len(rows))
+	for i, r := range rows {
+		res[i] = noteloader.RawNoteChunkKey(r)
+	}
+	return res, nil
+}
+
+func rawNoteChunksByVersionIDs(ctx context.Context, a *app, versionIDs []int64) ([]noteloader.RawNoteChunk, error) {
+	rows, err := a.ListNoteChunksWithEmbeddingsByVersionIDs(ctx, versionIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get note chunks: %w", err)
 	}
 	res := make([]noteloader.RawNoteChunk, len(rows))
 	for i, r := range rows {
-		res[i] = noteloader.RawNoteChunk{
-			VersionID:  r.VersionID,
-			ChunkIndex: r.ChunkIndex,
-			Content:    r.Content,
-			Embedding:  r.Embedding,
-			Path:       r.Path,
-		}
+		res[i] = noteloader.RawNoteChunk(r)
 	}
 	return res, nil
 }
@@ -128,8 +128,12 @@ func (e *liveNoteLoaderEnv) RawAssets(ctx context.Context) ([]noteloader.RawAsse
 	return res, nil
 }
 
-func (e *liveNoteLoaderEnv) RawNoteChunks(ctx context.Context) ([]noteloader.RawNoteChunk, error) {
-	return rawNoteChunksFromLive(ctx, e.env(ctx))
+func (e *liveNoteLoaderEnv) RawNoteChunkKeys(ctx context.Context) ([]noteloader.RawNoteChunkKey, error) {
+	return rawNoteChunkKeysFromLive(ctx, e.env(ctx))
+}
+
+func (e *liveNoteLoaderEnv) RawNoteChunksByVersionIDs(ctx context.Context, versionIDs []int64) ([]noteloader.RawNoteChunk, error) {
+	return rawNoteChunksByVersionIDs(ctx, e.env(ctx), versionIDs)
 }
 
 func (e *liveNoteLoaderEnv) RawNoteEmbeddings(ctx context.Context) ([]noteloader.RawNoteEmbedding, error) {
@@ -227,8 +231,12 @@ func (e *latestNoteLoaderEnv) LoadSiteConfig(ctx context.Context) (model.SiteCon
 	return e.env(ctx).SiteConfig(ctx), nil
 }
 
-func (e *latestNoteLoaderEnv) RawNoteChunks(ctx context.Context) ([]noteloader.RawNoteChunk, error) {
-	return rawNoteChunksFromLatest(ctx, e.env(ctx))
+func (e *latestNoteLoaderEnv) RawNoteChunkKeys(ctx context.Context) ([]noteloader.RawNoteChunkKey, error) {
+	return rawNoteChunkKeysFromLatest(ctx, e.env(ctx))
+}
+
+func (e *latestNoteLoaderEnv) RawNoteChunksByVersionIDs(ctx context.Context, versionIDs []int64) ([]noteloader.RawNoteChunk, error) {
+	return rawNoteChunksByVersionIDs(ctx, e.env(ctx), versionIDs)
 }
 
 func (e *latestNoteLoaderEnv) RawNoteEmbeddings(ctx context.Context) ([]noteloader.RawNoteEmbedding, error) {
@@ -320,8 +328,12 @@ func (e *singleNoteLoaderEnv) RawAssets(ctx context.Context) ([]noteloader.RawAs
 	return res, nil
 }
 
-func (e *singleNoteLoaderEnv) RawNoteChunks(_ context.Context) ([]noteloader.RawNoteChunk, error) {
+func (e *singleNoteLoaderEnv) RawNoteChunkKeys(_ context.Context) ([]noteloader.RawNoteChunkKey, error) {
 	return nil, nil // single-note loader is used for preview rendering, not vector search
+}
+
+func (e *singleNoteLoaderEnv) RawNoteChunksByVersionIDs(_ context.Context, _ []int64) ([]noteloader.RawNoteChunk, error) {
+	return nil, nil
 }
 
 func (e *singleNoteLoaderEnv) RawNoteEmbeddings(_ context.Context) ([]noteloader.RawNoteEmbedding, error) {

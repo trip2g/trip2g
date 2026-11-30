@@ -118,6 +118,7 @@ Embeddings are generated asynchronously:
 3. A failed job is not redelivered at once. `Run` (`job.go`) finishes it and enqueues one new job for the same version with `Attempt + 1`, delayed 1 minute and doubling up to 1 hour (`RetryDelay`), for at most `MaxAttempts` (10) tries, about four hours from the first to the last. A slow endpoint is not hit again while it is still behind, a version never has more than one retry waiting, and the waiting retry is a goqite row, so it survives a restart. Only the last failure goes back to goqite's own redelivery.
 4. A `regenerate_note_embeddings` cronjob runs weekly on Sunday at 03:00 (`"0 0 3 * * 0"`), at boot when `-cronjobs-run-on-start` is set, and on demand through the `regenerateNoteEmbeddings` admin mutation. It enqueues every note the job would not skip (`generatenoteversionembedding.UpToDate`): no whole-note row, a content hash or model that does not match, or a chunk set that is missing, incomplete or stale. A job that saved the whole-note row and failed on the chunks is caught here too.
 5. Search and similar-notes read in-memory copies of the chunks and the whole-note embeddings, which a note reload fills from the DB. The job writes its rows after that reload, so on success it signals the app (`NoteEmbeddingsSaved`), and both loaders re-read just the embeddings and chunks (`noteloader.ReloadEmbeddings`) — no note is re-rendered. The re-read is throttled by `-embedding-reload-interval` (default 5s, `internal/throttle`): while jobs keep finishing, at most one re-read per interval, and the last job of a burst is always followed by one. Search improves progressively during a long push instead of waiting for it to end.
+6. A reload does not read every chunk again. It lists the chunks of the current versions without their text and vector (version, index, model, content hash, path), and reads text and vectors only for versions it does not hold yet or whose list changed (`noteloader/chunks.go`). The embedding job rewrites a chunk only under a new content hash or model, so the list is enough to tell. The latest and live loaders share a `noteloader.ChunkPool`: a version both hold — every note unchanged since the live release — is read once and its vectors are stored once.
 
 **Known limitation:** a full note reload that started before a job's rows were written but published after the throttled re-read overwrites it with the older DB state. The next re-read or reload puts it back; nothing is lost from the DB.
 
@@ -158,7 +159,8 @@ internal/
 │   └── chunk.go           NoteChunk struct, Float32SliceToBytes / BytesToFloat32Slice
 ├── noteloader/
 │   ├── search.go          bleve index creation, per-language mapping, Search()
-│   └── loader.go          loads NoteChunks into memory on reload; ReloadEmbeddings re-reads them after the embedding job
+│   ├── loader.go          loads NoteChunks into memory on reload; ReloadEmbeddings re-reads them after the embedding job
+│   └── chunks.go          reads only new or changed versions' chunks; ChunkPool shares them between loaders
 ├── case/
 │   ├── sitesearch/
 │   │   └── resolve.go     vectorSearch, mergeResults (RRF), dotSimilarity, rerankResults

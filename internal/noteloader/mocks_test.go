@@ -50,8 +50,11 @@ var _ noteloader.Env = &EnvMock{}
 //			RawAssetsFunc: func(ctx context.Context) ([]noteloader.RawAsset, error) {
 //				panic("mock out the RawAssets method")
 //			},
-//			RawNoteChunksFunc: func(ctx context.Context) ([]noteloader.RawNoteChunk, error) {
-//				panic("mock out the RawNoteChunks method")
+//			RawNoteChunkKeysFunc: func(ctx context.Context) ([]noteloader.RawNoteChunkKey, error) {
+//				panic("mock out the RawNoteChunkKeys method")
+//			},
+//			RawNoteChunksByVersionIDsFunc: func(ctx context.Context, versionIDs []int64) ([]noteloader.RawNoteChunk, error) {
+//				panic("mock out the RawNoteChunksByVersionIDs method")
 //			},
 //			RawNoteEmbeddingsFunc: func(ctx context.Context) ([]noteloader.RawNoteEmbedding, error) {
 //				panic("mock out the RawNoteEmbeddings method")
@@ -93,8 +96,11 @@ type EnvMock struct {
 	// RawAssetsFunc mocks the RawAssets method.
 	RawAssetsFunc func(ctx context.Context) ([]noteloader.RawAsset, error)
 
-	// RawNoteChunksFunc mocks the RawNoteChunks method.
-	RawNoteChunksFunc func(ctx context.Context) ([]noteloader.RawNoteChunk, error)
+	// RawNoteChunkKeysFunc mocks the RawNoteChunkKeys method.
+	RawNoteChunkKeysFunc func(ctx context.Context) ([]noteloader.RawNoteChunkKey, error)
+
+	// RawNoteChunksByVersionIDsFunc mocks the RawNoteChunksByVersionIDs method.
+	RawNoteChunksByVersionIDsFunc func(ctx context.Context, versionIDs []int64) ([]noteloader.RawNoteChunk, error)
 
 	// RawNoteEmbeddingsFunc mocks the RawNoteEmbeddings method.
 	RawNoteEmbeddingsFunc func(ctx context.Context) ([]noteloader.RawNoteEmbedding, error)
@@ -145,10 +151,17 @@ type EnvMock struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
 		}
-		// RawNoteChunks holds details about calls to the RawNoteChunks method.
-		RawNoteChunks []struct {
+		// RawNoteChunkKeys holds details about calls to the RawNoteChunkKeys method.
+		RawNoteChunkKeys []struct {
 			// Ctx is the ctx argument value.
 			Ctx context.Context
+		}
+		// RawNoteChunksByVersionIDs holds details about calls to the RawNoteChunksByVersionIDs method.
+		RawNoteChunksByVersionIDs []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// VersionIDs is the versionIDs argument value.
+			VersionIDs []int64
 		}
 		// RawNoteEmbeddings holds details about calls to the RawNoteEmbeddings method.
 		RawNoteEmbeddings []struct {
@@ -161,18 +174,19 @@ type EnvMock struct {
 			Ctx context.Context
 		}
 	}
-	lockIsDevMode              sync.RWMutex
-	lockListAllSubgraphs       sync.RWMutex
-	lockLoadFrontmatterPatches sync.RWMutex
-	lockLoadSiteConfig         sync.RWMutex
-	lockLogger                 sync.RWMutex
-	lockNoteAssetExists        sync.RWMutex
-	lockNoteAssetPath          sync.RWMutex
-	lockPublicURL              sync.RWMutex
-	lockRawAssets              sync.RWMutex
-	lockRawNoteChunks          sync.RWMutex
-	lockRawNoteEmbeddings      sync.RWMutex
-	lockRawNotes               sync.RWMutex
+	lockIsDevMode                 sync.RWMutex
+	lockListAllSubgraphs          sync.RWMutex
+	lockLoadFrontmatterPatches    sync.RWMutex
+	lockLoadSiteConfig            sync.RWMutex
+	lockLogger                    sync.RWMutex
+	lockNoteAssetExists           sync.RWMutex
+	lockNoteAssetPath             sync.RWMutex
+	lockPublicURL                 sync.RWMutex
+	lockRawAssets                 sync.RWMutex
+	lockRawNoteChunkKeys          sync.RWMutex
+	lockRawNoteChunksByVersionIDs sync.RWMutex
+	lockRawNoteEmbeddings         sync.RWMutex
+	lockRawNotes                  sync.RWMutex
 }
 
 // IsDevMode calls IsDevModeFunc.
@@ -452,35 +466,71 @@ func (mock *EnvMock) RawAssetsCalls() []struct {
 	return calls
 }
 
-// RawNoteChunks calls RawNoteChunksFunc.
-func (mock *EnvMock) RawNoteChunks(ctx context.Context) ([]noteloader.RawNoteChunk, error) {
-	if mock.RawNoteChunksFunc == nil {
-		panic("EnvMock.RawNoteChunksFunc: method is nil but Env.RawNoteChunks was just called")
+// RawNoteChunkKeys calls RawNoteChunkKeysFunc.
+func (mock *EnvMock) RawNoteChunkKeys(ctx context.Context) ([]noteloader.RawNoteChunkKey, error) {
+	if mock.RawNoteChunkKeysFunc == nil {
+		panic("EnvMock.RawNoteChunkKeysFunc: method is nil but Env.RawNoteChunkKeys was just called")
 	}
 	callInfo := struct {
 		Ctx context.Context
 	}{
 		Ctx: ctx,
 	}
-	mock.lockRawNoteChunks.Lock()
-	mock.calls.RawNoteChunks = append(mock.calls.RawNoteChunks, callInfo)
-	mock.lockRawNoteChunks.Unlock()
-	return mock.RawNoteChunksFunc(ctx)
+	mock.lockRawNoteChunkKeys.Lock()
+	mock.calls.RawNoteChunkKeys = append(mock.calls.RawNoteChunkKeys, callInfo)
+	mock.lockRawNoteChunkKeys.Unlock()
+	return mock.RawNoteChunkKeysFunc(ctx)
 }
 
-// RawNoteChunksCalls gets all the calls that were made to RawNoteChunks.
+// RawNoteChunkKeysCalls gets all the calls that were made to RawNoteChunkKeys.
 // Check the length with:
 //
-//	len(mockedEnv.RawNoteChunksCalls())
-func (mock *EnvMock) RawNoteChunksCalls() []struct {
+//	len(mockedEnv.RawNoteChunkKeysCalls())
+func (mock *EnvMock) RawNoteChunkKeysCalls() []struct {
 	Ctx context.Context
 } {
 	var calls []struct {
 		Ctx context.Context
 	}
-	mock.lockRawNoteChunks.RLock()
-	calls = mock.calls.RawNoteChunks
-	mock.lockRawNoteChunks.RUnlock()
+	mock.lockRawNoteChunkKeys.RLock()
+	calls = mock.calls.RawNoteChunkKeys
+	mock.lockRawNoteChunkKeys.RUnlock()
+	return calls
+}
+
+// RawNoteChunksByVersionIDs calls RawNoteChunksByVersionIDsFunc.
+func (mock *EnvMock) RawNoteChunksByVersionIDs(ctx context.Context, versionIDs []int64) ([]noteloader.RawNoteChunk, error) {
+	if mock.RawNoteChunksByVersionIDsFunc == nil {
+		panic("EnvMock.RawNoteChunksByVersionIDsFunc: method is nil but Env.RawNoteChunksByVersionIDs was just called")
+	}
+	callInfo := struct {
+		Ctx        context.Context
+		VersionIDs []int64
+	}{
+		Ctx:        ctx,
+		VersionIDs: versionIDs,
+	}
+	mock.lockRawNoteChunksByVersionIDs.Lock()
+	mock.calls.RawNoteChunksByVersionIDs = append(mock.calls.RawNoteChunksByVersionIDs, callInfo)
+	mock.lockRawNoteChunksByVersionIDs.Unlock()
+	return mock.RawNoteChunksByVersionIDsFunc(ctx, versionIDs)
+}
+
+// RawNoteChunksByVersionIDsCalls gets all the calls that were made to RawNoteChunksByVersionIDs.
+// Check the length with:
+//
+//	len(mockedEnv.RawNoteChunksByVersionIDsCalls())
+func (mock *EnvMock) RawNoteChunksByVersionIDsCalls() []struct {
+	Ctx        context.Context
+	VersionIDs []int64
+} {
+	var calls []struct {
+		Ctx        context.Context
+		VersionIDs []int64
+	}
+	mock.lockRawNoteChunksByVersionIDs.RLock()
+	calls = mock.calls.RawNoteChunksByVersionIDs
+	mock.lockRawNoteChunksByVersionIDs.RUnlock()
 	return calls
 }
 
