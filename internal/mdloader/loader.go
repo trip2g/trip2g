@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"fmt"
 	"html/template"
+	"maps"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -72,6 +74,12 @@ type loader struct {
 
 	validate      bool
 	validateCache *ValidateCache
+
+	// prevBuilt holds the previous Load's results; built maps each note of
+	// this Load to its BuildCache entry. Both are nil without a BuildCache.
+	buildCache *BuildCache
+	prevBuilt  map[string]*builtNote
+	built      map[*model.NoteView]*builtNote
 }
 
 type Config struct {
@@ -119,6 +127,11 @@ type Options struct {
 	// Embed access is decided while rendering, so the flag must be known
 	// before it.
 	RequireSigninSubgraphs map[string]bool
+
+	// BuildCache reuses the metadata and HTML of notes the change did not
+	// reach. Optional; reuse the same instance across reloads, together with
+	// NoteCache: a note is reused only when NoteCache returned its AST.
+	BuildCache *BuildCache
 }
 
 // Load transforms markdown files into pages.
@@ -202,6 +215,20 @@ func Load(options Options) (*model.NoteViews, error) {
 	// Step 2: collect vault patches, merge with DB patches, prepare the VM + hash.
 	ldr.collectAndMergePatches(parsed)
 
+	if options.BuildCache != nil {
+		options.BuildCache.mu.Lock()
+		defer options.BuildCache.mu.Unlock()
+
+		ldr.buildCache = options.BuildCache
+		ldr.prevBuilt = options.BuildCache.begin(buildSettings{
+			config:        options.Config,
+			publicURL:     ldr.publicURL,
+			patchSetHash:  ldr.patchSetHash,
+			requireSignin: options.RequireSigninSubgraphs,
+		})
+		ldr.built = make(map[*model.NoteView]*builtNote, len(parsed))
+	}
+
 	// Step 2b: collect layout section files (header/footer/sidebar with glob patterns).
 	for _, ps := range parsed {
 		entries := parseLayoutSections(ps.rawMeta, ps.src.Path)
@@ -212,7 +239,7 @@ func Load(options Options) (*model.NoteViews, error) {
 
 	// Step 3: finish all pages (apply patches, render, extract metadata).
 	for _, ps := range parsed {
-		page, err := ldr.finishPage(ps)
+		page, err := ldr.buildPage(ps)
 		if err != nil {
 			return nil, fmt.Errorf("failed to load page: %w (%s)", err, ps.src.Path)
 		}
@@ -232,10 +259,7 @@ func Load(options Options) (*model.NoteViews, error) {
 	ldr.buildBasenameIndex()
 	ldr.buildNameIndex()
 
-	err := ldr.extractInLinks()
-	if err != nil {
-		return nil, fmt.Errorf("failed to extract in-links: %w", err)
-	}
+	ldr.extractInLinks()
 
 	ldr.resolveLangRedirects()
 
@@ -251,7 +275,7 @@ func Load(options Options) (*model.NoteViews, error) {
 		subgraph.RequireSignin = options.RequireSigninSubgraphs[name]
 	}
 
-	err = ldr.generatePageHTMLs()
+	err := ldr.generatePageHTMLs()
 	if err != nil {
 		return nil, fmt.Errorf("failed to generate static pages: %w", err)
 	}
@@ -325,85 +349,100 @@ func (ldr *loader) findAssets() error {
 		if p.Ast() == nil {
 			continue // raw file (e.g. .canvas, .base) — no AST to walk
 		}
-		err := ast.Walk(p.Ast(), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-			if !entering {
-				return ast.WalkContinue, nil
-			}
+		entry := ldr.built[p]
+		if entry != nil && entry.foundAssets != nil {
+			p.Assets = entry.foundAssets
+			p.FirstImage = entry.firstImage
+			continue
+		}
 
-			switch n.Kind() {
-			case wikilink.Kind:
-				wl, ok := n.(*wikilink.Node)
-				if ok && wl.Embed && image.IsMediaExtension(string(wl.Target)) {
-					ldr.markAsset(p, wl.Target)
-				}
-
-			case ast.KindLink:
-				l, ok := n.(*ast.Link)
-				if ok && l.Destination != nil {
-					url := string(l.Destination)
-
-					// Skip external URLs (http://, https://, //)
-					if strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "//") {
-						break
-					}
-
-					// Skip markdown links
-					if strings.HasSuffix(url, ".md") {
-						break
-					}
-
-					// Only mark as asset if it has a media extension (e.g., .png, .jpg)
-					// This avoids treating navigation links like [Home](/) as assets
-					if !image.IsMediaExtension(url) {
-						break
-					}
-
-					// Mark as asset (local file)
-					ldr.markAsset(p, l.Destination)
-				}
-
-			// envclare replace KindImage by their own KindEnclave node
-			case enclavecore.KindEnclave:
-				e, ok := n.(*enclavecore.Enclave)
-				if ok {
-					target := string(e.Image.Destination)
-
-					// Skip external URLs
-					if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") || strings.HasPrefix(target, "//") {
-						break
-					}
-
-					// ignore youtube and other embeded links
-					if image.IsMediaExtension(target) {
-						ldr.markAsset(p, e.Image.Destination)
-					}
-				}
-
-			case ast.KindImage:
-				i, ok := n.(*ast.Image)
-				if ok && i.Destination != nil {
-					dest := string(i.Destination)
-
-					// Skip external URLs (http://, https://, //)
-					if strings.HasPrefix(dest, "http://") || strings.HasPrefix(dest, "https://") || strings.HasPrefix(dest, "//") {
-						break
-					}
-
-					ldr.markAsset(p, i.Destination)
-				}
-			}
-
-			return ast.WalkContinue, nil
-		})
-
+		err := ldr.markASTAssets(p)
 		if err != nil {
 			return fmt.Errorf("failed to walk AST: %w %s", err, id)
 		}
 
 		ldr.markChartAssets(p)
+
+		if entry != nil {
+			entry.foundAssets = p.Assets
+			entry.firstImage = p.FirstImage
+		}
 	}
 
 	return nil
+}
+
+func (ldr *loader) markASTAssets(p *model.NoteView) error {
+	return ast.Walk(p.Ast(), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+
+		switch n.Kind() {
+		case wikilink.Kind:
+			wl, ok := n.(*wikilink.Node)
+			if ok && wl.Embed && image.IsMediaExtension(string(wl.Target)) {
+				ldr.markAsset(p, wl.Target)
+			}
+
+		case ast.KindLink:
+			l, ok := n.(*ast.Link)
+			if ok && l.Destination != nil {
+				url := string(l.Destination)
+
+				// Skip external URLs (http://, https://, //)
+				if strings.HasPrefix(url, "http://") || strings.HasPrefix(url, "https://") || strings.HasPrefix(url, "//") {
+					break
+				}
+
+				// Skip markdown links
+				if strings.HasSuffix(url, ".md") {
+					break
+				}
+
+				// Only mark as asset if it has a media extension (e.g., .png, .jpg)
+				// This avoids treating navigation links like [Home](/) as assets
+				if !image.IsMediaExtension(url) {
+					break
+				}
+
+				// Mark as asset (local file)
+				ldr.markAsset(p, l.Destination)
+			}
+
+		// envclare replace KindImage by their own KindEnclave node
+		case enclavecore.KindEnclave:
+			e, ok := n.(*enclavecore.Enclave)
+			if ok {
+				target := string(e.Image.Destination)
+
+				// Skip external URLs
+				if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") || strings.HasPrefix(target, "//") {
+					break
+				}
+
+				// ignore youtube and other embeded links
+				if image.IsMediaExtension(target) {
+					ldr.markAsset(p, e.Image.Destination)
+				}
+			}
+
+		case ast.KindImage:
+			i, ok := n.(*ast.Image)
+			if ok && i.Destination != nil {
+				dest := string(i.Destination)
+
+				// Skip external URLs (http://, https://, //)
+				if strings.HasPrefix(dest, "http://") || strings.HasPrefix(dest, "https://") || strings.HasPrefix(dest, "//") {
+					break
+				}
+
+				ldr.markAsset(p, i.Destination)
+			}
+		}
+
+		return ast.WalkContinue, nil
+	})
 }
 
 // markChartAssets marks assets referenced by datachart `frontmatter` sources.
@@ -484,27 +523,22 @@ func (ldr *loader) embeddedNotes(p *model.NoteView) ([]*model.NoteView, error) {
 
 	seen := make(map[*model.NoteView]struct{})
 	var notes []*model.NoteView
-	err := ast.Walk(p.Ast(), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-		link, ok := n.(*wikilink.Node)
-		if !entering || !ok || !link.Embed || resolveAsImage(link) {
-			return ast.WalkContinue, nil
+	for _, link := range ldr.wikilinks(p) {
+		if !link.Embed || resolveAsImage(link) {
+			continue
 		}
 		dest, err := ldr.linkResolver.ResolveWikilink(link)
 		if err != nil {
-			return ast.WalkStop, err
+			return nil, err
 		}
 		note := ldr.nvs.GetByPath(removeVersion(string(dest)))
 		if note == nil {
-			return ast.WalkContinue, nil
+			continue
 		}
 		if _, dup := seen[note]; !dup {
 			seen[note] = struct{}{}
 			notes = append(notes, note)
 		}
-		return ast.WalkContinue, nil
-	})
-	if err != nil {
-		return nil, err
 	}
 
 	sort.Slice(notes, func(i, j int) bool { return notes[i].Path < notes[j].Path })
@@ -521,7 +555,80 @@ func shouldWarnEmptyHTML(doc ast.Node) bool {
 	return doc != nil && doc.HasChildren()
 }
 
+// buildPage runs finishPage, or reuses its result from the previous Load.
+func (ldr *loader) buildPage(ps *parsedSource) (*model.NoteView, error) {
+	if ldr.buildCache == nil {
+		return ldr.finishPage(ps)
+	}
+
+	prev, ok := ldr.prevBuilt[ps.src.Path]
+	if ok && prev.matches(ps.src, ps.doc) {
+		page := ldr.reusePage(prev, ps.src)
+		ldr.buildCache.entries[ps.src.Path] = prev
+		ldr.built[page] = prev
+		return page, nil
+	}
+
+	page, err := ldr.finishPage(ps)
+	if err != nil {
+		return nil, err
+	}
+
+	entry := newBuiltNote(ps.src, ps.doc, page)
+	ldr.buildCache.entries[ps.src.Path] = entry
+	ldr.built[page] = entry
+	return page, nil
+}
+
+// reuseRender copies p's HTML from the previous Load when p is the same note
+// and every answer its render got from other notes is the same now.
+func (ldr *loader) reuseRender(p *model.NoteView, prev *renderedNote) bool {
+	if !maps.Equal(prev.resolvedLinks, p.ResolvedLinks) {
+		return false
+	}
+
+	ldr.linkResolver.currentPage = p
+	for _, probe := range prev.probes {
+		result, html := ldr.linkResolver.answer(probe)
+		if result != probe.result || html != probe.html {
+			return false
+		}
+	}
+
+	p.HTML = prev.html
+	p.FreeHTML = prev.freeHTML
+	p.Warnings = append(p.Warnings, prev.warningsAdded...)
+	return true
+}
+
 func (ldr *loader) generatePageHTML(p *model.NoteView) error {
+	entry := ldr.built[p]
+	if entry == nil || hasVolatileCharts(p) {
+		return ldr.renderPageHTML(p)
+	}
+
+	if entry.render != nil && ldr.reuseRender(p, entry.render) {
+		return nil
+	}
+
+	render := &renderedNote{resolvedLinks: p.ResolvedLinks}
+	warningsBefore := len(p.Warnings)
+
+	ldr.linkResolver.probes = &render.probes
+	err := ldr.renderPageHTML(p)
+	ldr.linkResolver.probes = nil
+	if err != nil {
+		return err
+	}
+
+	render.html = p.HTML
+	render.freeHTML = p.FreeHTML
+	render.warningsAdded = slices.Clone(p.Warnings[warningsBefore:])
+	entry.render = render
+	return nil
+}
+
+func (ldr *loader) renderPageHTML(p *model.NoteView) error {
 	var buf bytes.Buffer
 
 	ldr.linkResolver.currentPage = p
@@ -589,70 +696,75 @@ func (ldr *loader) buildNameIndex() {
 	}
 }
 
-func (ldr *loader) extractInLinks() error {
+func (ldr *loader) extractInLinks() {
 	for _, p := range ldr.nvs.PathMap {
 		if p.Ast() == nil {
 			continue // raw file (e.g. .canvas, .base) — no AST to walk
 		}
-		err := ast.Walk(p.Ast(), func(n ast.Node, entering bool) (ast.WalkStatus, error) {
-			if n.Kind() != wikilink.Kind || !entering {
-				return ast.WalkContinue, nil
-			}
-
-			link, ok := n.(*wikilink.Node)
-			if !ok {
-				ldr.log.Warn("failed to cast node to wikilink.Node", "page", p.Path)
-				return ast.WalkContinue, nil
-			}
-
-			target := string(link.Target)
-
-			// Strip trailing backslash from target: inside GFM table cells,
-			// Obsidian escapes the pipe as \| so it's not treated as a column
-			// separator. The goldmark wikilink parser splits on | but leaves
-			// the backslash in the target (e.g. "page\" instead of "page").
-			target = strings.TrimSuffix(target, `\`)
-
-			// Skip image/video links - they should not be resolved as note links
-			if resolveAsImage(link) {
-				return ast.WalkContinue, nil
-			}
-
-			if fragment, found := resolveHeadingAnchor(ldr.nvs, p, link); !found {
-				p.AddWarning(model.NoteWarningInfo, "broken link: %s#%s", target, fragment)
-			}
-
-			if target == "" && len(link.Fragment) > 0 {
-				return ast.WalkContinue, nil
-			}
-
-			if pp := ldr.nvs.ResolveWikilinkTarget(p, target); pp != nil {
-				// Use PermalinkOriginal for pages with custom slug (to avoid double encoding)
-				// Use Permalink for regular pages (already transliterated)
-				// Store in ResolvedLinks for rendering (do NOT mutate AST - breaks caching)
-				if pp.Slug != "" {
-					p.ResolvedLinks[target] = pp.PermalinkOriginal
-				} else {
-					p.ResolvedLinks[target] = pp.Permalink
-				}
-				pp.InLinks[p.Permalink] = struct{}{}
-
-				return ast.WalkContinue, nil
-			}
-
-			if _, assetExists := p.AssetReplaces[target]; !assetExists {
-				p.AddWarning(model.NoteWarningInfo, "broken link: %s", target)
-			}
-
-			return ast.WalkContinue, nil
-		})
-
-		if err != nil {
-			return fmt.Errorf("failed to walk AST: %w", err)
+		for _, link := range ldr.wikilinks(p) {
+			ldr.extractInLink(p, link)
 		}
 	}
+}
 
-	return nil
+// wikilinks returns the wikilinks of p's AST in document order.
+func (ldr *loader) wikilinks(p *model.NoteView) []*wikilink.Node {
+	if entry := ldr.built[p]; entry != nil {
+		return entry.links
+	}
+	return collectWikilinks(p.Ast())
+}
+
+func collectWikilinks(doc ast.Node) []*wikilink.Node {
+	var links []*wikilink.Node
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if link, ok := n.(*wikilink.Node); ok && entering {
+			links = append(links, link)
+		}
+		return ast.WalkContinue, nil
+	})
+	return links
+}
+
+func (ldr *loader) extractInLink(p *model.NoteView, link *wikilink.Node) {
+	target := string(link.Target)
+
+	// Strip trailing backslash from target: inside GFM table cells,
+	// Obsidian escapes the pipe as \| so it's not treated as a column
+	// separator. The goldmark wikilink parser splits on | but leaves
+	// the backslash in the target (e.g. "page\" instead of "page").
+	target = strings.TrimSuffix(target, `\`)
+
+	// Skip image/video links - they should not be resolved as note links
+	if resolveAsImage(link) {
+		return
+	}
+
+	if fragment, found := resolveHeadingAnchor(ldr.nvs, p, link); !found {
+		p.AddWarning(model.NoteWarningInfo, "broken link: %s#%s", target, fragment)
+	}
+
+	if target == "" && len(link.Fragment) > 0 {
+		return
+	}
+
+	if pp := ldr.nvs.ResolveWikilinkTarget(p, target); pp != nil {
+		// Use PermalinkOriginal for pages with custom slug (to avoid double encoding)
+		// Use Permalink for regular pages (already transliterated)
+		// Store in ResolvedLinks for rendering (do NOT mutate AST - breaks caching)
+		if pp.Slug != "" {
+			p.ResolvedLinks[target] = pp.PermalinkOriginal
+		} else {
+			p.ResolvedLinks[target] = pp.Permalink
+		}
+		pp.InLinks[p.Permalink] = struct{}{}
+
+		return
+	}
+
+	if _, assetExists := p.AssetReplaces[target]; !assetExists {
+		p.AddWarning(model.NoteWarningInfo, "broken link: %s", target)
+	}
 }
 
 // parsedSource holds the intermediate result from parsing markdown source.

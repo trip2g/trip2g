@@ -136,6 +136,9 @@ type Loader struct {
 	// when neither the note's frontmatter nor the patch set changed.
 	patchCache *frontmatterpatch.ResultCache
 
+	// buildCache reuses the metadata and HTML of notes a reload did not reach.
+	buildCache *mdloader.BuildCache
+
 	// validate is set by EnableValidation. validateCache exists only then.
 	validate      bool
 	validateCache *mdloader.ValidateCache
@@ -149,6 +152,7 @@ func New(version string, env Env, config mdloader.Config) *Loader {
 		version:    version,
 		config:     config,
 		patchCache: frontmatterpatch.NewResultCache(),
+		buildCache: mdloader.NewBuildCache(),
 
 		nvs:     model.NewNoteViews(),
 		layouts: &model.Layouts{},
@@ -385,6 +389,7 @@ func (l *Loader) Load(ctx context.Context, options LoadOptions) error {
 		FrontmatterPatches: l.frontmatterPatches,
 		ChartData:          l.chartData,
 		PatchCache:         l.patchCache,
+		BuildCache:         l.buildCache,
 		Validate:           l.validate,
 		ValidateCache:      l.validateCache,
 
