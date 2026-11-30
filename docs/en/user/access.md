@@ -22,7 +22,7 @@ subgraph: paid   # readers who hold access to "paid"
 | `free: true` | reads | reads | reads | reads | reads |
 | no `free`, no `subgraph` | closed | closed | reads | n/a | reads |
 | `subgraph: paid` | closed | closed | closed | reads | reads |
-| `subgraph: members`, and `members` has **Require sign-in** on | closed | reads | reads | reads | reads |
+| `subgraph: members`, and `members` has **Require sign-in** on | sign-in form | reads | reads | reads | reads |
 
 "Closed" is a paywall when an active offer sells the note, and a 404 otherwise (below).
 
@@ -41,7 +41,7 @@ Files ending in `.html` (layouts) are never served as a note to anyone but an ad
 
 It depends on whether the note is for sale. A note is for sale when an active offer covers one of its subgraphs; a note with no subgraph is for sale when any offer is active, since any grant opens it.
 
-**A note nobody sells answers `404`**, the same page a note that does not exist gets: no title, no `description`, no preview image. The trailing-slash, `route:` and transliterated addresses of the note answer `404` too, and its `redirect:` and language redirects do not fire. A guest on a note in a **Require sign-in** subgraph gets the same `404`; they sign in from the site header.
+**A note nobody sells answers `404`**, the same page a note that does not exist gets: no title, no `description`, no preview image. The trailing-slash, `route:` and transliterated addresses of the note answer `404` too, and its `redirect:` and language redirects do not fire. A guest on a note in a **Require sign-in** subgraph gets a sign-in form instead, with status `401`, and nothing of the note: no title, no `description`, no preview image. Signing in reloads the note.
 
 **A note for sale opens with a paywall** in place of the body.
 

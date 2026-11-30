@@ -669,7 +669,7 @@ n10  insider  page=200[n10] gql=[n10] search=[n10] mcp=[n10] asset=200 cache=- r
 n10  member   page=200[n10] gql=[n10] search=[n10] mcp=[n10] asset=200 cache=- rss=- sitemap=- backlink=+ similar=[n10]
 n10  outsider page=200[n10] gql=[n10] search=[n10] mcp=[n10] asset=200 cache=- rss=- sitemap=- backlink=+ similar=[n10]
 n2   admin    page=200[n2] gql=[n2] search=[n2] mcp=[n2] asset=200 cache=- rss=- sitemap=- backlink=+ similar=[n2]
-n2   guest    page=404[] gql=error search=[] mcp=[] asset=401 cache=- rss=- sitemap=- backlink=+ similar=-
+n2   guest    page=401:signin[] gql=error search=[] mcp=[] asset=401 cache=- rss=- sitemap=- backlink=+ similar=-
 n2   insider  page=200[n2] gql=[n2] search=[n2] mcp=[n2] asset=200 cache=- rss=- sitemap=- backlink=+ similar=[n2]
 n2   member   page=200[n2] gql=[n2] search=[n2] mcp=[n2] asset=200 cache=- rss=- sitemap=- backlink=+ similar=[n2]
 n2   outsider page=200[n2] gql=[n2] search=[n2] mcp=[n2] asset=200 cache=- rss=- sitemap=- backlink=+ similar=[n2]

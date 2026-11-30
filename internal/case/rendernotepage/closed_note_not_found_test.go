@@ -25,7 +25,8 @@ func closedVaultFiles() map[string]string {
 		"closed.md": "---\ntitle: " + closedTitle + "\ndescription: " + closedDescription +
 			"\nroute: /closed-alias\n---\n" + closedBody + "\n",
 		"закрытая заметка.md": "---\ntitle: " + closedCyrTitle + "\n---\n" + closedBody + "\n",
-		"members.md":          "---\ntitle: " + closedTitle + "\nsubgraphs: [members]\n---\n" + closedBody + "\n",
+		"members.md": "---\ntitle: " + closedTitle + "\ndescription: " + closedDescription +
+			"\nroute: /members-alias\nsubgraphs: [members]\n---\n" + closedBody + "\n",
 	}
 }
 
@@ -103,19 +104,42 @@ func TestClosedNoteAnswersNotFoundWithoutItsTitle(t *testing.T) {
 	}
 }
 
-func TestSignInOnlyNoteAnswersNotFoundToGuest(t *testing.T) {
+func TestSignInOnlyNoteShowsAGuestTheSignInFormAndNothingOfTheNote(t *testing.T) {
 	env, _ := embedEnv(t, closedVaultFiles(), nil)
 	for _, subgraph := range env.LiveNoteViews().Subgraphs {
 		subgraph.RequireSignin = true
 	}
 	require.True(t, env.LiveNoteViews().Map["/members"].RequiresSignin())
 
-	for _, path := range []string{"/members", "/members/"} {
-		got := requestClosed(t, env, path, nil)
+	requireNothingOfTheNote := func(t *testing.T, got closedResponse) {
+		t.Helper()
+		for _, secret := range []string{closedTitle, closedDescription, closedBody} {
+			require.NotContains(t, got.body, secret)
+			require.NotContains(t, got.headers, secret)
+		}
+	}
 
-		require.Equal(t, http.StatusNotFound, got.status, path)
-		require.NotContains(t, got.body, closedTitle, path)
-		require.NotContains(t, got.body, "signinwall", path)
+	for _, path := range []string{"/members", "/members-alias", "/members?version=latest"} {
+		t.Run(path, func(t *testing.T) {
+			got := requestClosed(t, env, path, nil)
+
+			require.Equal(t, http.StatusUnauthorized, got.status)
+			require.Contains(t, got.body, `id="signinwall"`)
+			require.NotContains(t, got.body, `class="content__title"`)
+			require.Contains(t, got.body, `<meta name="robots" content="noindex, nofollow">`)
+			require.Equal(t, "no-store", got.headersNamed("Cache-Control"))
+			requireNothingOfTheNote(t, got)
+		})
+	}
+
+	for _, path := range []string{"/members/", "/members-alias/"} {
+		t.Run(path, func(t *testing.T) {
+			got := requestClosed(t, env, path, nil)
+
+			require.Equal(t, http.StatusMovedPermanently, got.status)
+			require.Equal(t, strings.TrimSuffix(path, "/"), got.headersNamed("Location"))
+			requireNothingOfTheNote(t, got)
+		})
 	}
 }
 

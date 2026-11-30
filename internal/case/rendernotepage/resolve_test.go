@@ -1623,6 +1623,7 @@ func TestResolve_SigninWall(t *testing.T) {
 		note        *model.NoteView
 		userToken   *usertoken.Data
 		envFunc     func(nv *model.NoteViews) *EnvMock
+		wantSignin  bool // expect *SigninWallError and no trace of the note
 		wantHidden  bool // expect ErrNotFound and no trace of the note
 		wantPaywall bool // expect *PaywallError
 		wantNoError bool // expect nil error
@@ -1655,13 +1656,13 @@ func TestResolve_SigninWall(t *testing.T) {
 			wantNoError: true,
 		},
 		{
-			name: "guest + require_signin + non-free -> not found",
+			name: "guest + require_signin + non-free -> sign-in wall without the note",
 			note: makeNote(false, map[string]*model.NoteSubgraph{
 				"members": {Name: "members", RequireSignin: true},
 			}),
 			userToken:  nil,
 			envFunc:    func(nv *model.NoteViews) *EnvMock { return baseEnv(nv) },
-			wantHidden: true,
+			wantSignin: true,
 		},
 		{
 			name: "authenticated user without access + nothing on sale -> not found",
@@ -1691,14 +1692,14 @@ func TestResolve_SigninWall(t *testing.T) {
 			wantPaywall: true,
 		},
 		{
-			name: "guest + mixed subgraphs one require_signin one not + non-free -> not found",
+			name: "guest + mixed subgraphs one require_signin one not + non-free -> sign-in wall without the note",
 			note: makeNote(false, map[string]*model.NoteSubgraph{
 				"public":  {Name: "public", RequireSignin: false},
 				"members": {Name: "members", RequireSignin: true},
 			}),
 			userToken:  nil,
-			envFunc:    func(nv *model.NoteViews) *EnvMock { return baseEnv(nv) },
-			wantHidden: true,
+			envFunc:    func(nv *model.NoteViews) *EnvMock { return onSale(baseEnv(nv)) },
+			wantSignin: true,
 		},
 		{
 			name: "guest + no require_signin subgraph + free note -> normal render",
@@ -1724,6 +1725,12 @@ func TestResolve_SigninWall(t *testing.T) {
 			require.NotNil(t, resp)
 
 			switch {
+			case tt.wantSignin:
+				var signinErr *rendernotepage.SigninWallError
+				require.ErrorAs(t, err, &signinErr)
+				require.Nil(t, resp.Note)
+				require.Nil(t, resp.NoteView)
+				require.Empty(t, resp.Title)
 			case tt.wantHidden:
 				require.ErrorIs(t, err, rendernotepage.ErrNotFound)
 				require.Nil(t, resp.Note)

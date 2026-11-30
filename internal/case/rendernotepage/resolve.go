@@ -191,6 +191,14 @@ func (e *PaywallError) Error() string {
 	return fmt.Sprintf("paywall: %s", e.Message)
 }
 
+// SigninWallError answers a guest on a note any signed-in reader may read. It
+// carries nothing of the note: the wall shows only the sign-in form.
+type SigninWallError struct{}
+
+func (e *SigninWallError) Error() string {
+	return "sign in required"
+}
+
 var systemRE = regexp.MustCompile(`\/_`)
 
 func Resolve(ctx context.Context, env Env, request Request) (*Response, error) {
@@ -358,12 +366,17 @@ func onSale(ctx context.Context, env Env, note *model.NoteView) (bool, error) {
 	return len(offers) > 0, nil
 }
 
-// canSee reports whether the viewer may read note, and answers ErrNotFound
-// when they may neither read it nor buy it.
+// canSee reports whether the viewer may read note. It answers
+// SigninWallError when a guest only has to sign in to read it, and ErrNotFound
+// when the viewer may neither read it nor buy it.
 func canSee(ctx context.Context, env Env, request Request, note *model.NoteView) (bool, error) {
 	hasAccess, err := canRead(ctx, env, request, note)
 	if err != nil || hasAccess {
 		return hasAccess, err
+	}
+
+	if request.UserToken == nil && !appreq.Scoped(ctx) && note.RequiresSignin() {
+		return false, &SigninWallError{}
 	}
 
 	sold, err := onSale(ctx, env, note)
@@ -398,14 +411,15 @@ func servedWithoutTrailingSlash(
 	}
 
 	_, err := canSee(ctx, env, request, note)
+	var signinWallErr *SigninWallError
+	if err == nil || errors.As(err, &signinWallErr) {
+		return trimmed, nil
+	}
 	if errors.Is(err, ErrNotFound) {
 		return "", nil
 	}
-	if err != nil {
-		return "", err
-	}
 
-	return trimmed, nil
+	return "", err
 }
 
 func resolveTelegramLinks(ctx context.Context, env Env, note *model.NoteView) []model.TelegramPostLink {

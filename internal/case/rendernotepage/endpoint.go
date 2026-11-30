@@ -168,6 +168,20 @@ func (e Endpoint) Handle(req *appreq.Request) (interface{}, error) {
 	}
 
 	if err != nil {
+		var signinWallErr *SigninWallError
+		if errors.As(err, &signinWallErr) {
+			ctx.Response.Header.Set("Cache-Control", "no-store")
+			ctx.SetStatusCode(http.StatusUnauthorized)
+
+			wallParams := renderlayout.Params{MetaRobots: "noindex, nofollow"}
+			dtCtx := buildDefaultTemplateCtx(req, wallParams, resp, env)
+			dtCtx.Title = dtCtx.SiteName
+			dtCtx.WasGuest = takeWasGuest(req, env, resp)
+			dtCtx.SigninWallError = &defaulttemplate.SigninWallError{}
+			writeDefaultTemplate(ctx, dtCtx, resp)
+			return nil, nil
+		}
+
 		var paywallErr *PaywallError
 		if errors.As(err, &paywallErr) {
 			layoutParams.MetaRobots = "noindex, nofollow"

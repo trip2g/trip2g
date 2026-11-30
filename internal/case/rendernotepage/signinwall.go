@@ -18,7 +18,8 @@ func WriteSigninWall(req *appreq.Request, env Env, note *model.NoteView) error {
 
 	resp, err := Resolve(req.Req, env, request)
 	var paywallErr *PaywallError
-	if err != nil && !errors.Is(err, ErrNotFound) && !errors.As(err, &paywallErr) {
+	var signinWallErr *SigninWallError
+	if err != nil && !errors.Is(err, ErrNotFound) && !errors.As(err, &paywallErr) && !errors.As(err, &signinWallErr) {
 		return err
 	}
 
