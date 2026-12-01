@@ -8,6 +8,8 @@ lang_redirect: "[[en/user/kanban]]"
 
 Это отдельный, необязательный шаблон, не входящий в core trip2g. Исходный код — [github.com/trip2g/kanban_template](https://github.com/trip2g/kanban_template).
 
+Если задачи должны жить отдельными заметками, общими для нескольких досок, смотрите [[ru/user/tasks|шаблон досок задач]].
+
 ![[kanban-board-ru.png]]
 
 [[ru/user/kanban-demo|▶ Открыть живую демо-доску]] — для посетителей read-only, для владельца — полноценная.
