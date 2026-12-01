@@ -14,7 +14,7 @@ This is a separate, optional template, not part of trip2g core. The source is at
 
 ## What you get
 
-- `layout: tasks` — a board: columns by `status`, cards with owner, due date (overdue in red), priority, the reason a task is blocked and a pause mark. A click on a card opens the task note beside the board.
+- `layout: tasks` — a board: columns by `status`, cards with owner, due date (overdue in red), priority, the reason a task is blocked and a pause mark. A click on a card opens the task in a window over the board: its status, the note's text, and Open for the whole page.
 - `layout: boards` — every board on one page, with counts per status, overdue, without owner, without due date; the boards that need a decision come first, and a line of people links each to a board filtered to them.
 - `skills/tasks-board/` in the repository — a skill for an AI agent that keeps the same notes: create a task, set a status, create a project board, and a lint for a nightly summary.
 
@@ -36,6 +36,10 @@ curl -L -o queries/boards_index.md $base/boards_index.md
 Sync the vault. The JS bundle loads from the release, so there is nothing else to upload.
 
 The two query notes are `free: true`, so anyone who opens a board can run them. That shows nothing extra: a query sees only the notes its visitor may read, so a guest gets the cards of public tasks and an admin gets all.
+
+The open task goes into the address as `?task=`: Back closes the window, and the link opens the board with that task open.
+
+![[tasks-card.png]]
 
 ## A task
 
