@@ -118,6 +118,7 @@ title: "Навигация"
 - [[ru/user/One HTML Page|Страница на чистом HTML]]
 - [[ru/user/spa|Приложение поверх trip2g]]
 - [[ru/user/kanban|Шаблон Kanban-доски]]
+- [[ru/user/tasks|Шаблон досок задач]]
 - [[ru/user/calls-dashboard|Дашборд созвонов]]
 - [[ru/user/chartdata|Графики в заметках]]
 

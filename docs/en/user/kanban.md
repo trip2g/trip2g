@@ -8,6 +8,8 @@ The Kanban template renders any [obsidian-kanban](https://github.com/mgmeyers/ob
 
 This is a separate, optional template, not part of trip2g core. The source is at [github.com/trip2g/kanban_template](https://github.com/trip2g/kanban_template).
 
+When tasks should live as separate notes that several boards share, see the [[en/user/tasks|task boards template]].
+
 ![[kanban-board.png]]
 
 [[en/user/kanban-demo|▶ Open the live demo board]] — read-only for visitors, fully editable for the site owner.

@@ -99,6 +99,7 @@ title: "Navigation"
 - [[en/user/One HTML Page|One HTML page]]
 - [[en/user/spa|An app on top of trip2g]]
 - [[en/user/kanban|Kanban board template]]
+- [[en/user/tasks|Task boards template]]
 - [[en/user/calls-dashboard|Calls dashboard]]
 - [[en/user/chartdata|Charts in notes]]
 
