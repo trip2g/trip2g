@@ -8,7 +8,7 @@ The task boards template keeps tasks as ordinary notes and draws boards over the
 
 This is a separate, optional template, not part of trip2g core. The source is at [github.com/trip2g/tasks_template](https://github.com/trip2g/tasks_template).
 
-![[tasks-board.png]]
+![[./img/tasks-board.png]]
 
 [[en/user/tasks-demo|▶ Open the live demo]] — every board on one page; open one to see its cards. Visitors see the boards read-only; the site owner can move cards.
 
@@ -39,7 +39,7 @@ The two query notes are `free: true`, so anyone who opens a board can run them. 
 
 The open task goes into the address as `?task=`: Back closes the window, and the link opens the board with that task open.
 
-![[tasks-card.png]]
+![[./img/tasks-card.png]]
 
 ## A task
 
@@ -127,7 +127,7 @@ layout: boards
 
 One row per board: counts per status, overdue, without owner, without a due date, and **needs a decision** — open tasks that are blocked, overdue or have no owner. Boards with the most of those come first.
 
-![[tasks-boards.png]]
+![[./img/tasks-boards.png]]
 
 ## Who can move cards
 
