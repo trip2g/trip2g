@@ -41,6 +41,11 @@ local card(n) =
     blocked: field(n, 'blocked'),
     disposition: if field(n, 'disposition') == '' then 'active' else field(n, 'disposition'),
     done: field(n, 'done'),
+    flags: {
+      active: !closed(n) && status != doneColumn,
+      overdue: isDate(due) && today != '' && due < today && status != doneColumn && !closed(n),
+      blocked: !closed(n) && status != doneColumn && field(n, 'blocked') != '',
+    },
   };
 
 {
