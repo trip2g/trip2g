@@ -134,6 +134,7 @@ type reply struct {
 	referrer string
 	// cacheControl is the Cache-Control header of the answer.
 	cacheControl string
+	csp          string
 	// nonceCookie is the Set-Cookie header for the handoff nonce, if any.
 	nonceCookie string
 }
@@ -194,6 +195,7 @@ func (b *browser) send(t *testing.T, s *site, req request) reply {
 		location:     string(fctx.Response.Header.Peek("Location")),
 		referrer:     string(fctx.Response.Header.Peek("Referrer-Policy")),
 		cacheControl: string(fctx.Response.Header.Peek("Cache-Control")),
+		csp:          string(fctx.Response.Header.Peek("Content-Security-Policy")),
 	}
 	for key, value := range fctx.Response.Header.Cookies() {
 		if string(key) == "trip2g_was_guest" {

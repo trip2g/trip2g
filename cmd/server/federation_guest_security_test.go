@@ -5,10 +5,8 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
-	"html"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -870,24 +868,23 @@ func (s *twoSites) openLink(note, path string) string {
 	return openPath + "?" + url.Values{"note": {note}, "path": {path}}.Encode()
 }
 
-var openFormField = regexp.MustCompile(`name="(note|path)" value="([^"]*)"`)
-
-func (b *browser) pressOpenButton(t *testing.T, hub *site, page reply) (string, url.Values) {
+// followOpenLink is a reader opening a link an agent gave: the hub answers with
+// the signed handoff form at once, the same one the KB-note button gets.
+func (b *browser) followOpenLink(t *testing.T, hub *site, link string) (string, url.Values) {
 	t.Helper()
+	page := b.get(t, hub, link)
+	require.Equal(t, http.StatusOK, page.status, page.body)
+	require.Equal(t, "no-store", page.cacheControl)
+	require.Equal(t, "frame-ancestors 'self'", page.csp, "a page of another site cannot run the handoff in a frame")
+	require.Equal(t, "strict-origin", page.referrer, "under no-referrer the form would post with Origin: null")
+	action := formAction.FindStringSubmatch(page.body)
+	require.NotNil(t, action, page.body)
+	require.Contains(t, page.body, ".submit()", "the form posts itself, no button to press")
 	form := url.Values{}
-	for _, m := range openFormField.FindAllStringSubmatch(page.body, -1) {
-		form.Set(m[1], html.UnescapeString(m[2]))
+	for _, m := range formField.FindAllStringSubmatch(page.body, -1) {
+		form.Set(m[1], m[2])
 	}
-	require.NotEmpty(t, form.Get("note"), page.body)
-	r := b.post(t, hub, federationhandoff.Path, form, hub.url)
-	require.Equal(t, http.StatusOK, r.status, r.body)
-	action := formAction.FindStringSubmatch(r.body)
-	require.NotNil(t, action, r.body)
-	handoff := url.Values{}
-	for _, m := range formField.FindAllStringSubmatch(r.body, -1) {
-		handoff.Set(m[1], m[2])
-	}
-	return action[1], handoff
+	return action[1], form
 }
 
 func TestSecurityAKBNoteNamesTheLandingPage(t *testing.T) {
@@ -914,24 +911,28 @@ func TestSecurityAKBNoteNamesTheLandingPage(t *testing.T) {
 	require.NotContains(t, refused.body, `name="token"`)
 }
 
-func TestSecurityTheOpenLinkLandsOnThePageAfterTheButton(t *testing.T) {
+func TestSecurityTheOpenLinkHandsTheReaderOverAtOnce(t *testing.T) {
 	s := seedTwoSites(t)
 	b := newBrowser()
 	b.cookies[s.hub.host] = s.hub.sessionFor(t, s.readerID(t), "user")
 
-	page := b.get(t, s.hub, s.openLink(hubKBNote, "/shared"))
-	require.Equal(t, http.StatusOK, page.status, page.body)
-	require.Contains(t, page.body, "peer.test", "the page names the neighbour")
-	require.Contains(t, page.body, `action="`+federationhandoff.Path+`"`)
-	require.Equal(t, "no-store", page.cacheControl)
-	require.Empty(t, b.cookies[s.peer.host], "the link alone opens nothing")
-
-	action, form := b.pressOpenButton(t, s.hub, page)
+	action, form := b.followOpenLink(t, s.hub, s.openLink(hubKBNote, "/shared"))
 	require.Equal(t, s.peer.url+federationguest.Path, action)
 	landed := b.arrive(t, s.peer, form, s.hub.url)
 	require.Equal(t, http.StatusFound, landed.status, landed.body)
 	require.Equal(t, "/shared", landed.location)
 	require.Equal(t, "200[shared]", b.page(t, s.peer, "/shared"))
+}
+
+func TestSecurityAGuestCannotFollowAnOpenLinkFurther(t *testing.T) {
+	s := seedTwoSites(t)
+	b := newBrowser()
+	b.cookies[s.hub.host] = s.hub.sessionFor(t, s.readerID(t), "user")
+	require.Equal(t, http.StatusFound, b.openKB(t, s.hub, s.peer, hubKBNote).status)
+
+	r := b.get(t, s.peer, s.openLink(hubKBNote, "/"))
+	require.Equal(t, http.StatusForbidden, r.status, r.body)
+	require.NotContains(t, r.body, `name="token"`)
 }
 
 func TestSecurityTheOpenLinkRefusesATargetThatLeavesTheSite(t *testing.T) {
@@ -961,9 +962,8 @@ func TestSecurityTheOpenLinkAsksAnAnonymousReaderToSignInAndComesBack(t *testing
 
 	b := newBrowser()
 	b.cookies[s.hub.host] = s.hub.sessionFor(t, s.readerID(t), "user")
-	again := b.get(t, s.hub, link)
-	require.Equal(t, http.StatusOK, again.status, "the same URL after signing in is the page with the button")
-	require.Contains(t, again.body, `action="`+federationhandoff.Path+`"`)
+	action, _ := b.followOpenLink(t, s.hub, link)
+	require.Equal(t, s.peer.url+federationguest.Path, action, "the same URL after signing in hands the reader over")
 }
 
 func TestSecurityTheOpenLinkIsRefusedToAReaderWhoCannotReadTheKBNote(t *testing.T) {
@@ -977,22 +977,6 @@ func TestSecurityTheOpenLinkIsRefusedToAReaderWhoCannotReadTheKBNote(t *testing.
 
 	r = b.get(t, s.hub, s.openLink("missing.md", "/"))
 	require.Equal(t, http.StatusForbidden, r.status)
-}
-
-func TestSecurityFollowingTheOpenLinkFromAnotherSiteOpensNothing(t *testing.T) {
-	s := seedTwoSites(t)
-	b := newBrowser()
-	b.cookies[s.hub.host] = s.hub.sessionFor(t, s.readerID(t), "user")
-
-	r := b.send(t, s.hub, request{method: http.MethodGet, uri: s.openLink(hubKBNote, "/shared"), from: "http://attacker.test"})
-	require.Equal(t, http.StatusOK, r.status)
-	require.NotContains(t, r.body, `name="token"`, "the page waits for the button and signs nothing")
-	require.NotContains(t, r.body, ".submit()", "and does not press it")
-
-	var rows int
-	require.NoError(t, s.peer.app.conn.QueryRow(`select count(*) from federation_guests`).Scan(&rows))
-	require.Zero(t, rows)
-	require.Empty(t, b.cookies[s.peer.host])
 }
 
 func TestSecurityAFederatedSearchResultCarriesAnOpenLinkThatWorks(t *testing.T) {
@@ -1036,9 +1020,7 @@ func TestSecurityAFederatedSearchResultCarriesAnOpenLinkThatWorks(t *testing.T) 
 	require.NoError(t, err)
 	b := newBrowser()
 	b.cookies[hub.host] = hub.sessionFor(t, user.ID, "user")
-	page := b.get(t, hub, parsed.RequestURI())
-	require.Equal(t, http.StatusOK, page.status, page.body)
-	_, form := b.pressOpenButton(t, hub, page)
+	_, form := b.followOpenLink(t, hub, parsed.RequestURI())
 	landed := b.arrive(t, peer, form, hub.url)
 	require.Equal(t, http.StatusFound, landed.status, landed.body)
 	require.Equal(t, "/skills/reel", landed.location)
