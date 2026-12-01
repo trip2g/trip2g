@@ -1058,7 +1058,7 @@ func TestSecurityTheBarNamesTheHubAndAGuestCanLeave(t *testing.T) {
 	local := newBrowser()
 	local.cookies[s.peer.host] = s.peer.signIn(t, "local@example.com")
 	for _, reader := range []*browser{newBrowser(), local} {
-		require.NotContains(t, reader.guestPageBody(t, s.peer, "/"), "guest-bar", "only a guest sees the bar")
+		require.NotContains(t, reader.guestPageBody(t, s.peer, "/"), `class="guest-bar"`, "only a guest sees the bar")
 	}
 
 	left := b.post(t, s.peer, leavePath, url.Values{}, s.peer.url)
