@@ -357,8 +357,6 @@ test.describe.serial('Federation guest handoff', () => {
 
     const open = `${SALES.site}/_system/federation/open?${new URLSearchParams({ note: NOTE.salesKB, path: `/${NOTE.engShared.replace(/\.md$/, '')}` })}`;
     await page.goto(open);
-    await expect(page.locator(`form[action="${HANDOFF_PATH}"] button`)).toBeVisible();
-    await page.locator(`form[action="${HANDOFF_PATH}"] button`).click();
     await page.waitForURL(pageURL(ENG, NOTE.engShared));
     await expectPage(page, pageURL(ENG, NOTE.engShared), 200, { has: BODY.engShared });
   });

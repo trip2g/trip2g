@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"html"
 	"net/http"
-	"net/url"
 
 	"trip2g/internal/appreq"
 	"trip2g/internal/case/rendernotepage"
@@ -14,8 +13,9 @@ import (
 
 const (
 	Path = "/_system/federation/handoff"
-	// OpenPath is the link a person is given: it shows where it leads and posts
-	// the handoff on a button, never on its own.
+	// OpenPath is the link a person is given. It hands the reader over at once:
+	// a guest only reads, with the reader's own rights, so a page between the
+	// link and the neighbour guarded little and confused people.
 	OpenPath = "/_system/federation/open"
 
 	msgRefused = "federation_handoff_refused"
@@ -38,29 +38,10 @@ func (*Endpoint) Handle(req *appreq.Request) (interface{}, error) {
 
 	handoff, err := Resolve(req.Req, env, string(req.Req.PostArgs().Peek("note")), string(req.Req.PostArgs().Peek("path")))
 	if err != nil {
-		code := http.StatusInternalServerError
-		if errors.Is(err, ErrRefused) {
-			code = http.StatusForbidden
-		}
-		return nil, &appreq.SystemMessageError{Code: code, Msg: msgRefused, Err: err}
+		return nil, refusal(err)
 	}
 
-	req.Req.SetStatusCode(http.StatusOK)
-	req.Req.SetContentType("text/html; charset=utf-8")
-	req.Req.Response.Header.Set("Cache-Control", "no-store")
-	// Not no-referrer: under it a browser sends the form's POST with Origin:
-	// null, and the peer accepts the handoff only from this site's origin.
-	req.Req.Response.Header.Set("Referrer-Policy", "strict-origin")
-	req.Req.SetBodyString(`<!doctype html>
-<html><head><meta charset="utf-8"><title>…</title></head>
-<body>
-<form id="handoff" method="post" action="` + html.EscapeString(handoff.Action) + `">
-<input type="hidden" name="token" value="` + html.EscapeString(handoff.Token) + `">
-<input type="hidden" name="path" value="` + html.EscapeString(handoff.Path) + `">
-<noscript><button type="submit">Continue</button></noscript>
-</form>
-<script>document.getElementById("handoff").submit()</script>
-</body></html>`)
+	writeHandoff(req, handoff)
 	return nil, nil
 }
 
@@ -77,7 +58,7 @@ func requireOwnOrigin(env Env, posted string) error {
 	return nil
 }
 
-// GetEndpoint is the page behind an open link.
+// GetEndpoint is the open link: it signs the handoff right away.
 type GetEndpoint struct{}
 
 func (*GetEndpoint) Path() string   { return OpenPath }
@@ -87,32 +68,15 @@ func (*GetEndpoint) Handle(req *appreq.Request) (interface{}, error) {
 	env := req.Env.(Env)
 	notePath := string(req.Req.QueryArgs().Peek("note"))
 
-	offer, err := Open(req.Req, env, notePath, string(req.Req.QueryArgs().Peek("path")))
+	handoff, err := Resolve(req.Req, env, notePath, string(req.Req.QueryArgs().Peek("path")))
 	if errors.Is(err, ErrAnonymous) {
 		return nil, signInFirst(req, env, notePath, err)
 	}
 	if err != nil {
-		code := http.StatusInternalServerError
-		if errors.Is(err, ErrRefused) {
-			code = http.StatusForbidden
-		}
-		return nil, &appreq.SystemMessageError{Code: code, Msg: msgRefused, Err: err}
+		return nil, refusal(err)
 	}
 
-	req.Req.SetStatusCode(http.StatusOK)
-	req.Req.SetContentType("text/html; charset=utf-8")
-	req.Req.Response.Header.Set("Cache-Control", "no-store")
-	req.Req.Response.Header.Set("Content-Security-Policy", "frame-ancestors 'self'")
-	req.Req.SetBodyString(`<!doctype html>
-<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>` + html.EscapeString(offer.Site) + `</title></head>
-<body>
-<form method="post" action="` + Path + `">
-<p>` + html.EscapeString(siteName(offer.Site)) + `</p>
-<input type="hidden" name="note" value="` + html.EscapeString(offer.Note) + `">
-<input type="hidden" name="path" value="` + html.EscapeString(offer.Path) + `">
-<button type="submit">Open</button>
-</form>
-</body></html>`)
+	writeHandoff(req, handoff)
 	return nil, nil
 }
 
@@ -127,10 +91,32 @@ func signInFirst(req *appreq.Request, env Env, notePath string, cause error) err
 	return rendernotepage.WriteSigninWall(req, req.Env.(rendernotepage.Env), nvs.PathMap[notePath])
 }
 
-func siteName(site string) string {
-	parsed, err := url.Parse(site)
-	if err != nil || parsed.Host == "" {
-		return site
+// writeHandoff answers with a page that posts the signed handoff to the peer,
+// the same auto-submitting form HAT links use.
+func writeHandoff(req *appreq.Request, handoff Handoff) {
+	req.Req.SetStatusCode(http.StatusOK)
+	req.Req.SetContentType("text/html; charset=utf-8")
+	req.Req.Response.Header.Set("Cache-Control", "no-store")
+	req.Req.Response.Header.Set("Content-Security-Policy", "frame-ancestors 'self'")
+	// Not no-referrer: under it a browser sends the form's POST with Origin:
+	// null, and the peer accepts the handoff only from this site's origin.
+	req.Req.Response.Header.Set("Referrer-Policy", "strict-origin")
+	req.Req.SetBodyString(`<!doctype html>
+<html><head><meta charset="utf-8"><title>…</title></head>
+<body>
+<form id="handoff" method="post" action="` + html.EscapeString(handoff.Action) + `">
+<input type="hidden" name="token" value="` + html.EscapeString(handoff.Token) + `">
+<input type="hidden" name="path" value="` + html.EscapeString(handoff.Path) + `">
+<noscript><button type="submit">Continue</button></noscript>
+</form>
+<script>document.getElementById("handoff").submit()</script>
+</body></html>`)
+}
+
+func refusal(err error) error {
+	code := http.StatusInternalServerError
+	if errors.Is(err, ErrRefused) {
+		code = http.StatusForbidden
 	}
-	return parsed.Host
+	return &appreq.SystemMessageError{Code: code, Msg: msgRefused, Err: err}
 }

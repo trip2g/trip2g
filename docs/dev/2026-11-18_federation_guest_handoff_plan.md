@@ -62,6 +62,7 @@ full; this plan does not repeat it.
 | 2026-11-18 | **No count of untagged notes in the admin** when people are let in over an edge. The documentation carries that warning. |
 | 2026-11-18 | **Results from a second hop get no open link in this version.** An agent that found a page two bases away reports it. With one hop only (below) the reader cannot follow it there in this version, unless their own base is paired with that one. |
 | 2026-11-18 | **One hop only in this version** (section 4.10). *Chosen by the plan's author on the owner's delegation.* The other options were to sign the route into the token, or to let an owner open onward hops per edge; both keep chains and both need a design first. Reversible: a later plan opens chains. |
+| 2026-12-01 | **The open link hands off at once, with no button.** The button guarded little: a guest only reads, with the reader's own rights. The page between link and neighbour confused people. Accepted: any site can send a signed-in reader into a guest session at a path it picks. |
 | 2026-11-18 | **No site address in the KB-note** (section 4.5). *Chosen by the plan's author on the owner's delegation.* The other option was to put the override on the key now, with a third migration. Reversible: a later change adds it there. |
 | 2026-11-18 | **The guest bar is drawn by the default template only.** A custom layout shows it by calling a method. The server does not splice it into a layout's HTML. |
 
@@ -302,6 +303,7 @@ No backfill: the spike was never deployed, so no instance has guest rows in
 - **An "open" link that hands off at once**, with no button. One click fewer.
   It lost because the spike made the handoff a form post on purpose: a link on
   any other site could otherwise walk a reader's browser into a guest session.
+  *Adopted on 2026-12-01, see the decisions table.*
 
 - **Splicing the bar into every HTML page**, custom layouts included. One bar
   everywhere, and it was the plan author's recommendation, because the bar is
@@ -330,7 +332,7 @@ is new:
   anonymous; an ordinary session of the same age is not.
 - **Landing page:** a KB-note with `mcp_federation_kb_path` lands on that
   page; without it, on `/`.
-- **Open link:** lands on the page after the button; refuses `//host`, an
+- **Open link:** lands on the page at once; refuses `//host`, an
   absolute URL and a path with no leading slash; asks an anonymous reader to
   sign in and then continues; a reader who cannot read the KB-note is refused.
 - **Tool results:** a federated search result from a direct neighbour carries
@@ -374,7 +376,7 @@ A browser test is used where the browser itself is part of the wall (cookies,
 | Present a guest cookie whose edge does not exist here (two instances sharing a JWT secret by mistake) | anonymous, cookie cleared | in-process | no |
 | Hand off over an edge whose "accept people" is off | 403 | browser | flag only |
 | Frame the hub's KB-note in a page on another site, or on a sibling subdomain, and get the click | the page refuses to be framed (`frame-ancestors 'self'`). The first draft relied on `SameSite=Lax` alone, which does not hold between subdomains of one site | browser | no |
-| Follow an "open" link from another site without pressing anything | no guest session is opened; the page waits for the button | browser | not built |
+| Follow an "open" link from another site without pressing anything | *accepted 2026-12-01:* a guest session is opened, read-only, with the reader's own rights | browser | yes |
 
 **Going where the link should not lead**
 

@@ -232,7 +232,7 @@ An agent is not the only reader a neighbour can have. A signed-in reader of your
 
 **How long.** A guest session lives 12 hours from the handoff and is not renewed by activity. Revoking the key ends the sessions at once. Every page of the default template carries a bar: "You are a guest from the hub", a way back and a way to leave. A custom layout shows it by calling `{{ defaultTemplate.GuestBar() }}`; the call returns nothing for anyone who is not a guest.
 
-**Links an agent can hand over.** A federated search result from a direct neighbour carries an `open_url`. Following it shows the neighbour's name and a button; the button, not the link, starts the handoff. A reader who is not signed in to the hub is asked to sign in first. A result from a base two hops away carries no link.
+**Links an agent can hand over.** A federated search result from a direct neighbour carries an `open_url`. Following it takes the reader straight to that page on the neighbour, as a guest. A reader who is not signed in to the hub is asked to sign in first. A result from a base two hops away carries no link.
 
 **Before you grant a key to people.** What a key reads beyond its subgraphs is described above, under the first subgraph a peer grants. For people the same rule holds, and the [[en/user/subgraphs#Make the whole vault private by default|private-by-default patch]] closes untagged notes to a guest as it does to an agent.
 

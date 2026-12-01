@@ -170,24 +170,6 @@ func Resolve(ctx context.Context, env Env, notePath, askedPage string) (Handoff,
 	return Handoff{Action: ready.site + federationguest.Path, Token: signed, Path: ready.target}, nil
 }
 
-// Offer is what the open link shows before anything is signed: where the
-// reader is about to go.
-type Offer struct {
-	Note string
-	Path string
-	Site string
-}
-
-// Open checks that the reader may be handed over and says where to, without
-// signing anything: the page it fills only posts the handoff form on a button.
-func Open(ctx context.Context, env Env, notePath, askedPage string) (Offer, error) {
-	ready, err := prepare(ctx, env, notePath, askedPage)
-	if err != nil {
-		return Offer{}, err
-	}
-	return Offer{Note: notePath, Path: ready.target, Site: ready.site}, nil
-}
-
 // readerID names the reader to the peer. A local reader is the hash of their
 // email, so two hubs name the same person alike; one without an email is a hash
 // of this hub and their id.

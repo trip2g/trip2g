@@ -38,7 +38,7 @@ The nonce cookie takes the `__Host-` prefix whenever it is Secure. A `__Host-` c
 
 - **Accept people** is a column on the inbound key (`federation_secrets.accept_guests`, off by default), switched by the admin mutation `setFederationSecretAcceptGuests`. There is no instance-wide flag.
 - **Landing page.** `mcp_federation_kb_path` in the KB-note's frontmatter names the page a guest lands on.
-- **Open link.** `GET /_system/federation/open?note=<KB-note path>&path=<page on the neighbour>` shows the neighbour and a button that posts to the handoff endpoint. An anonymous reader gets the hub's sign-in wall at the same address. Federated search results from a direct neighbour carry `open_url`.
+- **Open link.** `GET /_system/federation/open?note=<KB-note path>&path=<page on the neighbour>` signs the handoff at once and answers with the same auto-submitting form the KB-note button gets; there is no page in between. Any site can therefore send a signed-in reader into a guest session at a path it picks: accepted, since a guest only reads with the reader's own rights. An anonymous reader gets the hub's sign-in wall at the same address. Federated search results from a direct neighbour carry `open_url`.
 - **The bar.** The default template renders it on every page for a guest. A custom layout calls `{{ defaultTemplate.GuestBar() }}`; the method returns an empty string for anyone else.
 - **Dead ends.** A browser that had a guest session and has none now is told once, on the sign-in or paywall page, to open the base again from its own knowledge base (`trip2g_was_guest` cookie, cleared on first read). The refusal page links back to the hub's origin only when the handoff's signature was valid.
 
