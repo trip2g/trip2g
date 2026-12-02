@@ -2535,292 +2535,303 @@ func streamnotFoundBody(qw422016 *qt422016.Writer, ctx *Ctx) {
 	qw422016.E().S(ctx.T("system_home"))
 //line views.html:561
 	qw422016.N().S(`</a>
+    `)
+//line views.html:562
+	if ctx.UserToken == nil {
+//line views.html:562
+		qw422016.N().S(`
+    <div id="signinwall" mol_view_root="$trip2g_user_signinwall"></div>
+    `)
+//line views.html:564
+	}
+//line views.html:564
+	qw422016.N().S(`
   </main>
 </div>
 `)
-//line views.html:564
+//line views.html:567
 	if footerRef.Kind != ContentRefNone {
-//line views.html:564
+//line views.html:567
 		qw422016.N().S(`
   `)
-//line views.html:565
+//line views.html:568
 		footerNote := ctx.resolveNoteRef(footerRef)
 
-//line views.html:565
+//line views.html:568
 		qw422016.N().S(`
   `)
-//line views.html:566
+//line views.html:569
 		if footerNote != nil {
-//line views.html:566
+//line views.html:569
 			qw422016.N().S(`
     `)
-//line views.html:567
+//line views.html:570
 			StreamSiteFooter(qw422016, ctx, footerNote)
-//line views.html:567
+//line views.html:570
 			qw422016.N().S(`
   `)
-//line views.html:568
+//line views.html:571
 		}
-//line views.html:568
+//line views.html:571
 		qw422016.N().S(`
 `)
-//line views.html:569
+//line views.html:572
 	}
-//line views.html:569
+//line views.html:572
 	qw422016.N().S(`
 `)
-//line views.html:570
+//line views.html:573
 }
 
-//line views.html:570
+//line views.html:573
 func writenotFoundBody(qq422016 qtio422016.Writer, ctx *Ctx) {
-//line views.html:570
+//line views.html:573
 	qw422016 := qt422016.AcquireWriter(qq422016)
-//line views.html:570
+//line views.html:573
 	streamnotFoundBody(qw422016, ctx)
-//line views.html:570
+//line views.html:573
 	qt422016.ReleaseWriter(qw422016)
-//line views.html:570
+//line views.html:573
 }
 
-//line views.html:570
+//line views.html:573
 func notFoundBody(ctx *Ctx) string {
-//line views.html:570
+//line views.html:573
 	qb422016 := qt422016.AcquireByteBuffer()
-//line views.html:570
+//line views.html:573
 	writenotFoundBody(qb422016, ctx)
-//line views.html:570
+//line views.html:573
 	qs422016 := string(qb422016.B)
-//line views.html:570
+//line views.html:573
 	qt422016.ReleaseByteBuffer(qb422016)
-//line views.html:570
+//line views.html:573
 	return qs422016
-//line views.html:570
+//line views.html:573
 }
 
-//line views.html:572
+//line views.html:575
 func streamserverErrorBody(qw422016 *qt422016.Writer, ctx *Ctx) {
-//line views.html:572
+//line views.html:575
 	qw422016.N().S(`
 `)
-//line views.html:574
+//line views.html:577
 	headerRef := ctx.HeaderRef()
 	footerRef := ctx.FooterRef()
 
-//line views.html:576
+//line views.html:579
 	qw422016.N().S(`
 `)
-//line views.html:577
+//line views.html:580
 	var headerNote *templateviews.Note
 
-//line views.html:577
+//line views.html:580
 	qw422016.N().S(`
 `)
-//line views.html:578
+//line views.html:581
 	if headerRef.Kind != ContentRefNone {
-//line views.html:578
+//line views.html:581
 		qw422016.N().S(`
   `)
-//line views.html:579
+//line views.html:582
 		headerNote = ctx.resolveNoteRef(headerRef)
 
-//line views.html:579
+//line views.html:582
 		qw422016.N().S(`
 `)
-//line views.html:580
+//line views.html:583
 	}
-//line views.html:580
+//line views.html:583
 	qw422016.N().S(`
 `)
-//line views.html:581
+//line views.html:584
 	if headerNote != nil {
-//line views.html:581
+//line views.html:584
 		qw422016.N().S(`
   `)
-//line views.html:582
+//line views.html:585
 		StreamSiteHeader(qw422016, ctx, headerNote, false, false)
-//line views.html:582
+//line views.html:585
 		qw422016.N().S(`
 `)
-//line views.html:583
+//line views.html:586
 	}
-//line views.html:583
+//line views.html:586
 	qw422016.N().S(`
 <div class="layout layout--no-sidebars">
   <main class="notfound">
     <div class="notfound__code">500</div>
     <p class="notfound__message">`)
-//line views.html:587
+//line views.html:590
 	qw422016.E().S(ctx.T("system_error_title"))
-//line views.html:587
+//line views.html:590
 	qw422016.N().S(`</p>
     `)
-//line views.html:588
+//line views.html:591
 	if ctx.ServerErrorDetail != "" {
-//line views.html:588
+//line views.html:591
 		qw422016.N().S(`
     <pre class="notfound__detail">`)
-//line views.html:589
+//line views.html:592
 		qw422016.E().S(ctx.ServerErrorDetail)
-//line views.html:589
+//line views.html:592
 		qw422016.N().S(`</pre>
     `)
-//line views.html:590
+//line views.html:593
 	}
-//line views.html:590
+//line views.html:593
 	qw422016.N().S(`
     <a class="notfound__home" href="/">`)
-//line views.html:591
+//line views.html:594
 	qw422016.E().S(ctx.T("system_home"))
-//line views.html:591
+//line views.html:594
 	qw422016.N().S(`</a>
   </main>
 </div>
 `)
-//line views.html:594
+//line views.html:597
 	if footerRef.Kind != ContentRefNone {
-//line views.html:594
+//line views.html:597
 		qw422016.N().S(`
   `)
-//line views.html:595
+//line views.html:598
 		footerNote := ctx.resolveNoteRef(footerRef)
 
-//line views.html:595
+//line views.html:598
 		qw422016.N().S(`
   `)
-//line views.html:596
+//line views.html:599
 		if footerNote != nil {
-//line views.html:596
+//line views.html:599
 			qw422016.N().S(`
     `)
-//line views.html:597
+//line views.html:600
 			StreamSiteFooter(qw422016, ctx, footerNote)
-//line views.html:597
+//line views.html:600
 			qw422016.N().S(`
   `)
-//line views.html:598
+//line views.html:601
 		}
-//line views.html:598
+//line views.html:601
 		qw422016.N().S(`
 `)
-//line views.html:599
+//line views.html:602
 	}
-//line views.html:599
+//line views.html:602
 	qw422016.N().S(`
 `)
-//line views.html:600
+//line views.html:603
 }
 
-//line views.html:600
+//line views.html:603
 func writeserverErrorBody(qq422016 qtio422016.Writer, ctx *Ctx) {
-//line views.html:600
+//line views.html:603
 	qw422016 := qt422016.AcquireWriter(qq422016)
-//line views.html:600
+//line views.html:603
 	streamserverErrorBody(qw422016, ctx)
-//line views.html:600
+//line views.html:603
 	qt422016.ReleaseWriter(qw422016)
-//line views.html:600
+//line views.html:603
 }
 
-//line views.html:600
+//line views.html:603
 func serverErrorBody(ctx *Ctx) string {
-//line views.html:600
+//line views.html:603
 	qb422016 := qt422016.AcquireByteBuffer()
-//line views.html:600
+//line views.html:603
 	writeserverErrorBody(qb422016, ctx)
-//line views.html:600
+//line views.html:603
 	qs422016 := string(qb422016.B)
-//line views.html:600
+//line views.html:603
 	qt422016.ReleaseByteBuffer(qb422016)
-//line views.html:600
+//line views.html:603
 	return qs422016
-//line views.html:600
+//line views.html:603
 }
 
-//line views.html:602
+//line views.html:605
 func StreamUnsupportedFile(qw422016 *qt422016.Writer, ctx *Ctx) {
-//line views.html:602
+//line views.html:605
 	qw422016.N().S(`
 <main class="layout__main">
   <article class="content">
     <div class="content__body">
       `)
-//line views.html:606
+//line views.html:609
 	if ctx.UnsupportedFileExt == ".canvas" {
-//line views.html:606
+//line views.html:609
 		qw422016.N().S(`
       <p>`)
-//line views.html:607
+//line views.html:610
 		qw422016.E().S(ctx.T("unsupported_canvas"))
-//line views.html:607
+//line views.html:610
 		qw422016.N().S(`</p>
       `)
-//line views.html:608
+//line views.html:611
 	} else if ctx.UnsupportedFileExt == ".excalidraw" {
-//line views.html:608
+//line views.html:611
 		qw422016.N().S(`
       <p>`)
-//line views.html:609
+//line views.html:612
 		qw422016.E().S(ctx.T("unsupported_excalidraw"))
-//line views.html:609
+//line views.html:612
 		qw422016.N().S(`</p>
       `)
-//line views.html:610
+//line views.html:613
 	} else {
-//line views.html:610
+//line views.html:613
 		qw422016.N().S(`
       <p>`)
-//line views.html:611
+//line views.html:614
 		qw422016.E().S(ctx.T("unsupported_bases"))
-//line views.html:611
+//line views.html:614
 		qw422016.N().S(`</p>
       `)
-//line views.html:612
+//line views.html:615
 	}
-//line views.html:612
+//line views.html:615
 	qw422016.N().S(`
     </div>
   </article>
 </main>
 `)
-//line views.html:616
+//line views.html:619
 }
 
-//line views.html:616
+//line views.html:619
 func WriteUnsupportedFile(qq422016 qtio422016.Writer, ctx *Ctx) {
-//line views.html:616
+//line views.html:619
 	qw422016 := qt422016.AcquireWriter(qq422016)
-//line views.html:616
+//line views.html:619
 	StreamUnsupportedFile(qw422016, ctx)
-//line views.html:616
+//line views.html:619
 	qt422016.ReleaseWriter(qw422016)
-//line views.html:616
+//line views.html:619
 }
 
-//line views.html:616
+//line views.html:619
 func UnsupportedFile(ctx *Ctx) string {
-//line views.html:616
+//line views.html:619
 	qb422016 := qt422016.AcquireByteBuffer()
-//line views.html:616
+//line views.html:619
 	WriteUnsupportedFile(qb422016, ctx)
-//line views.html:616
+//line views.html:619
 	qs422016 := string(qb422016.B)
-//line views.html:616
+//line views.html:619
 	qt422016.ReleaseByteBuffer(qb422016)
-//line views.html:616
+//line views.html:619
 	return qs422016
-//line views.html:616
+//line views.html:619
 }
 
-//line views.html:618
+//line views.html:621
 func StreamOnboarding(qw422016 *qt422016.Writer, ctx *Ctx) {
-//line views.html:618
+//line views.html:621
 	qw422016.N().S(`
 <div class="onboarding" data-onboarding>
   `)
-//line views.html:620
+//line views.html:623
 	if ctx.UserToken.IsAdmin() {
-//line views.html:620
+//line views.html:623
 		qw422016.N().S(`
   <h3>Welcome!</h3>
   <p>
@@ -2838,53 +2849,53 @@ func StreamOnboarding(qw422016 *qt422016.Writer, ctx *Ctx) {
     </a>
   </p>
   `)
-//line views.html:636
+//line views.html:639
 	} else {
-//line views.html:636
+//line views.html:639
 		qw422016.N().S(`
   <h3>`)
-//line views.html:637
+//line views.html:640
 		qw422016.E().S(ctx.T("onboarding_title"))
-//line views.html:637
+//line views.html:640
 		qw422016.N().S(`</h3>
   <p>`)
-//line views.html:638
+//line views.html:641
 		qw422016.E().S(ctx.T("onboarding_subtitle"))
-//line views.html:638
+//line views.html:641
 		qw422016.N().S(`</p>
   `)
-//line views.html:639
+//line views.html:642
 	}
-//line views.html:639
+//line views.html:642
 	qw422016.N().S(`
   <div mol_view_root="$trip2g_user_space"></div>
 </div>
 `)
-//line views.html:642
+//line views.html:645
 }
 
-//line views.html:642
+//line views.html:645
 func WriteOnboarding(qq422016 qtio422016.Writer, ctx *Ctx) {
-//line views.html:642
+//line views.html:645
 	qw422016 := qt422016.AcquireWriter(qq422016)
-//line views.html:642
+//line views.html:645
 	StreamOnboarding(qw422016, ctx)
-//line views.html:642
+//line views.html:645
 	qt422016.ReleaseWriter(qw422016)
-//line views.html:642
+//line views.html:645
 }
 
-//line views.html:642
+//line views.html:645
 func Onboarding(ctx *Ctx) string {
-//line views.html:642
+//line views.html:645
 	qb422016 := qt422016.AcquireByteBuffer()
-//line views.html:642
+//line views.html:645
 	WriteOnboarding(qb422016, ctx)
-//line views.html:642
+//line views.html:645
 	qs422016 := string(qb422016.B)
-//line views.html:642
+//line views.html:645
 	qt422016.ReleaseByteBuffer(qb422016)
-//line views.html:642
+//line views.html:645
 	return qs422016
-//line views.html:642
+//line views.html:645
 }

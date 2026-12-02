@@ -559,6 +559,9 @@ window.__trip2g_settings = {
     <div class="notfound__code">404</div>
     <p class="notfound__message">{%s ctx.T("not_found_title") %}</p>
     <a class="notfound__home" href="/">{%s ctx.T("system_home") %}</a>
+    {% if ctx.UserToken == nil %}
+    <div id="signinwall" mol_view_root="$trip2g_user_signinwall"></div>
+    {% endif %}
   </main>
 </div>
 {% if footerRef.Kind != ContentRefNone %}

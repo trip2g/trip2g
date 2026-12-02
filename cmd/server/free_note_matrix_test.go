@@ -694,12 +694,12 @@ n6   insider  page=200[n6] gql=[n6] search=[n6] mcp=[n6] asset=200 cache=- rss=-
 n6   member   page=403:paywall[] gql=error search=[] mcp=[] asset=403 cache=- rss=- sitemap=- backlink=+ similar=-
 n6   outsider page=200[n6] gql=[n6] search=[n6] mcp=[n6] asset=200 cache=- rss=- sitemap=- backlink=+ similar=[n6]
 n7   admin    page=404[] gql=error search=- mcp=[] asset=200 cache=- rss=- sitemap=- backlink=- similar=-
-n7   guest    page=404[] gql=error search=- mcp=[] asset=401 cache=- rss=- sitemap=- backlink=- similar=-
+n7   guest    page=404:signin[] gql=error search=- mcp=[] asset=401 cache=- rss=- sitemap=- backlink=- similar=-
 n7   insider  page=404[] gql=error search=- mcp=[] asset=403 cache=- rss=- sitemap=- backlink=- similar=-
 n7   member   page=404[] gql=error search=- mcp=[] asset=403 cache=- rss=- sitemap=- backlink=- similar=-
 n7   outsider page=404[] gql=error search=- mcp=[] asset=403 cache=- rss=- sitemap=- backlink=- similar=-
 n8   admin    page=404[] gql=error search=- mcp=[] asset=- cache=- rss=- sitemap=- backlink=- similar=-
-n8   guest    page=404[] gql=error search=- mcp=[] asset=- cache=- rss=- sitemap=- backlink=- similar=-
+n8   guest    page=404:signin[] gql=error search=- mcp=[] asset=- cache=- rss=- sitemap=- backlink=- similar=-
 n8   insider  page=404[] gql=error search=- mcp=[] asset=- cache=- rss=- sitemap=- backlink=- similar=-
 n8   member   page=404[] gql=error search=- mcp=[] asset=- cache=- rss=- sitemap=- backlink=- similar=-
 n8   outsider page=404[] gql=error search=- mcp=[] asset=- cache=- rss=- sitemap=- backlink=- similar=-
