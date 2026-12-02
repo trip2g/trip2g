@@ -8,6 +8,68 @@ Older tags (`v0.2.0` and below) live in git history only.
 
 ---
 
+## v0.14.0 (2026-12-02)
+
+### An open link from a federated search lands the reader on the neighbour at once
+
+- **What.** `GET /_system/federation/open`, the `open_url` an agent gives from a federated search result, signs the guest handoff right away and sends the reader to the neighbour's page. The bare English page with the neighbour's host and an Open button is gone. A reader who is not signed in still gets the hub's sign-in wall at the same address.
+- **Why.** The intermediate page was unstyled, untranslated and asked the reader to confirm a click they had already made.
+- **How to use.** Nothing to change. Any site can now send a signed-in hub reader into a guest session on a neighbour at a path it picks; a guest only reads, with the reader's own rights. The page refuses to be framed by another site.
+
+### A closed note nobody sells answers 404
+
+- **What.** A note the viewer may not read, and that no active offer sells, answers 404 with the same page a missing note gets: no title, no description. Its trailing-slash, `route:` and transliterated addresses, its `redirect:` and language redirects, and GraphQL `note` behave as for a missing note. A guest on a note in a Require sign-in subgraph gets the sign-in form with status 401 and nothing of the note; `<title>` carries the site name. Notes that an offer sells keep the paywall with their title and description as the teaser.
+- **Why.** The sign-in and paywall pages printed a closed note's title and description to anyone who had its URL.
+- **How to use.** Nothing to change. With `show_waitlists` on, closed notes with no offer no longer show the wait list, because they answer 404. Listings (the magazine home page, backlinks widgets, breadcrumbs, prev/next) can still name a closed note.
+
+### Scoped tokens stay within their read patterns
+
+- **What.** A webhook token limited to read patterns no longer reads past them: `noteQuery` with `all_notes: true` returns only covered notes, `unreleasedChanges` refuses the token, and `/_system/renderlayout` needs an admin session or an instance API key. Layout preview ids are 128 random bits.
+- **Why.** These paths ignored the token's patterns and returned notes, drafts or whole renders outside them.
+- **How to use.** Nothing to change for instance API keys and admin sessions. A script that previewed layouts with a scoped token needs an instance API key.
+
+### Only a session signs a reader in
+
+- **What.** A session token carries `typ: "session"` and a positive user ID; purchase, hot-auth, Telegram-auth and short API tokens signed with the same secret are no longer taken for a session. Google sign-in accepts only an address Google has verified, and otherwise returns `berror=email_not_verified`.
+- **Why.** Those other tokens parsed as a session with no user, and a short API token used that way opened sign-in-only notes outside its read patterns. An unverified Google address could match an existing user.
+- **How to use.** Nothing to change. Sessions issued before the upgrade keep working; nobody is signed out.
+
+### API keys are looked up only by their hash
+
+- **What.** `X-API-Key` is matched against the stored sha256 only. Keys created before keys were hashed are hashed in place on the first boot after the upgrade.
+- **Why.** The fallback lookup by raw value also accepted a stored hash as a key.
+- **How to use.** Nothing to change; old keys keep working.
+
+### `noteChanges` sends a member what the site shows readers
+
+- **What.** A signed-in member who is not an admin receives the released version of a note (or the draft, when the site shows drafts), and nothing for a note with no such version. The same holds for `inLinks` and embeds under the event. `changedHtmlSelectors` is null for such an event.
+- **Why.** Members were sent the raw content of unreleased versions.
+- **How to use.** Nothing to change. Instance API keys, admin sessions and webhook tokens still get the latest version.
+
+### A personal token's text says what it can do
+
+- **What.** The text `createUserToken` returns says the token acts with its owner's role, so an admin's token is a full admin credential, and asks the holder to keep it like a password. The MCP docs say the same.
+- **Why.** The text promised read access limited to granted subgraphs, which a personal token never had.
+- **How to use.** Nothing to change; behaviour is the same.
+
+### `federated_asset` refuses a peer that misdescribes an attachment
+
+- **What.** The hub checks what a peer says about an attachment before repeating it to the agent: the name must be the one asked for, the size not negative, the sha256 64 lowercase hex characters. Otherwise the call fails.
+- **Why.** A peer could put any text into the tool result, including into the suggested `curl` line.
+- **How to use.** Nothing to change; an honest peer passes.
+
+### Shorter MCP tool descriptions
+
+- **What.** The built-in MCP tools describe themselves in fewer words: `tools/list` drops from about 4,300 to about 1,800 tokens with admin tools on. `note_html` no longer advertises `context_words`, which nothing read; it is still accepted.
+- **Why.** Every client sends the tool list to its model on every request.
+- **How to use.** Nothing to change. To spell out a workflow for agents, put it in the instance's `initialize` note.
+
+### A write re-renders only the notes it reaches
+
+- **What.** After a change, the server re-renders only the notes the change can reach (links, embeds, backlinks, renames, access changes) and reuses the rest, and reads only new or changed search chunks. The `latest` and `live` versions share the chunks they have in common.
+- **Why.** Every write re-rendered every note and re-read every chunk vector. On a 1,700-note vault, reloading notes after one write went from 205 ms and 128 MB allocated to 27 ms and 14 MB, and reading chunks from 50 ms and 229 MB to 12 ms and 35 MB. The vectors held in memory halve.
+- **How to use.** Nothing to change. Aligned table cells no longer gain an extra `text-align` on each reload.
+
 ## v0.13.0 (2026-11-27)
 
 ### A reader signed in on one knowledge base opens a neighbour's base as a guest
