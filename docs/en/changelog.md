@@ -8,6 +8,14 @@ Older tags (`v0.2.0` and below) live in git history only.
 
 ---
 
+## v0.14.1 (2026-12-03)
+
+### A guest's 404 offers the site's sign-in
+
+- **What.** Every 404 a visitor who is not signed in gets shows the site's sign-in form under the "not found" message. The form signs in with the current address as the redirect, so the reader lands on the page they asked for. A signed-in reader's 404 is unchanged.
+- **Why.** Since v0.14.0 a closed note nobody sells answers 404, the same page as a missing note. That kept its title private, but a guest following a link to it got a bare 404 with no way to sign in, although signing in would open the note.
+- **How to use.** Nothing to change. A missing note and a closed note still render the same body to a guest, so the page does not tell whether the note exists, and the status stays 404.
+
 ## v0.14.0 (2026-12-02)
 
 ### An open link from a federated search lands the reader on the neighbour at once
