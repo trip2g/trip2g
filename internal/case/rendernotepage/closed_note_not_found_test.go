@@ -104,6 +104,27 @@ func TestClosedNoteAnswersNotFoundWithoutItsTitle(t *testing.T) {
 	}
 }
 
+func TestNotFoundOffersAGuestToSignInAndASignedInReaderNot(t *testing.T) {
+	env, _ := embedEnv(t, closedVaultFiles(), nil)
+
+	for _, path := range []string{"/closed", "/no-such-note"} {
+		t.Run("guest "+path, func(t *testing.T) {
+			got := requestClosed(t, env, path, nil)
+
+			require.Equal(t, http.StatusNotFound, got.status)
+			require.Contains(t, got.body, `id="signinwall"`)
+			require.Contains(t, got.body, `mol_view_root="$trip2g_user_signinwall"`)
+		})
+
+		t.Run("signed in "+path, func(t *testing.T) {
+			got := requestClosed(t, env, path, memberToken())
+
+			require.Equal(t, http.StatusNotFound, got.status)
+			require.NotContains(t, got.body, `id="signinwall"`)
+		})
+	}
+}
+
 func TestSignInOnlyNoteShowsAGuestTheSignInFormAndNothingOfTheNote(t *testing.T) {
 	env, _ := embedEnv(t, closedVaultFiles(), nil)
 	for _, subgraph := range env.LiveNoteViews().Subgraphs {

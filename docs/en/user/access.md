@@ -41,7 +41,7 @@ Files ending in `.html` (layouts) are never served as a note to anyone but an ad
 
 It depends on whether the note is for sale. A note is for sale when an active offer covers one of its subgraphs; a note with no subgraph is for sale when any offer is active, since any grant opens it.
 
-**A note nobody sells answers `404`**, the same page a note that does not exist gets: no title, no `description`, no preview image. The trailing-slash, `route:` and transliterated addresses of the note answer `404` too, and its `redirect:` and language redirects do not fire. A guest on a note in a **Require sign-in** subgraph gets a sign-in form instead, with status `401`, and nothing of the note: no title, no `description`, no preview image. Signing in reloads the note.
+**A note nobody sells answers `404`**, the same page a note that does not exist gets: no title, no `description`, no preview image. The trailing-slash, `route:` and transliterated addresses of the note answer `404` too, and its `redirect:` and language redirects do not fire. To a guest, every `404` page carries the site's sign-in form under the "not found" message, a missing note's as well as a closed one's, so the two still look the same; signing in reloads the address, and a reader allowed to see the note then reads it. A guest on a note in a **Require sign-in** subgraph gets a sign-in form instead, with status `401`, and nothing of the note: no title, no `description`, no preview image. Signing in reloads the note.
 
 **A note for sale opens with a paywall** in place of the body.
 
