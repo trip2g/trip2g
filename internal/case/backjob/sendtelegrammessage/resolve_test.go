@@ -3,6 +3,8 @@ package sendtelegrammessage_test
 import (
 	"context"
 	"errors"
+	"io"
+	"strings"
 	"testing"
 	"trip2g/internal/case/backjob/sendtelegrammessage"
 	"trip2g/internal/db"
@@ -10,6 +12,7 @@ import (
 	"trip2g/internal/model"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+	"github.com/stretchr/testify/require"
 )
 
 //go:generate go tool github.com/matryer/moq -out mocks_test.go -pkg sendtelegrammessage_test . Env
@@ -131,35 +134,44 @@ func TestResolve_Success_Instant(t *testing.T) {
 	}
 }
 
-func TestResolve_Success_WithImages(t *testing.T) {
-	ctx := context.Background()
+type closeTracker struct {
+	io.Reader
+	closed bool
+}
 
-	params := model.TelegramSendPostParams{
-		NotePathID:     123,
-		DBChatID:       456,
-		TelegramChatID: 789,
-		Post: model.TelegramPost{
-			Content: "Message with image",
-			Media:   []string{"https://example.com/image.jpg"},
-		},
-		Instant: false,
-	}
+func (c *closeTracker) Close() error {
+	c.closed = true
+	return nil
+}
+
+func assetStorageEnv(t *testing.T, files map[string]string) (*EnvMock, map[string]*closeTracker) {
+	t.Helper()
+
+	opened := map[string]*closeTracker{}
 
 	env := &EnvMock{
+		LoggerFunc: func() logger.Logger {
+			return &logger.TestLogger{}
+		},
 		CheckTelegramPublishSentMessageExistsFunc: func(ctx context.Context, arg db.CheckTelegramPublishSentMessageExistsParams) (int64, error) {
 			return 0, nil
 		},
 		TelegramCaptionLengthLimitFunc: func(ctx context.Context, accountID *int64) int {
 			return 1024
 		},
-		SendTelegramMessageFunc: func(ctx context.Context, chatID int64, msg tgbotapi.Chattable) (int64, error) {
-			// Should send photo
-			return 333, nil
+		NoteAssetsBySha256HashFunc: func(ctx context.Context, sha256Hash string) ([]db.NoteAsset, error) {
+			var assets []db.NoteAsset
+			for name := range files {
+				assets = append(assets, db.NoteAsset{Sha256Hash: sha256Hash, FileName: name})
+			}
+			return assets, nil
+		},
+		GetAssetObjectFunc: func(ctx context.Context, asset db.NoteAsset) (io.ReadCloser, error) {
+			reader := &closeTracker{Reader: strings.NewReader(files[asset.FileName])}
+			opened[asset.FileName] = reader
+			return reader, nil
 		},
 		InsertTelegramPublishSentMessageFunc: func(ctx context.Context, arg db.InsertTelegramPublishSentMessageParams) error {
-			if arg.MessageID != 333 {
-				t.Errorf("expected MessageID 333, got %d", arg.MessageID)
-			}
 			return nil
 		},
 		ClearTelegramPublishNoteLastErrorFunc: func(ctx context.Context, notePathID int64) error {
@@ -170,10 +182,117 @@ func TestResolve_Success_WithImages(t *testing.T) {
 		},
 	}
 
-	err := sendtelegrammessage.Resolve(ctx, env, params)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
+	return env, opened
+}
+
+func uploadedBytes(t *testing.T, file tgbotapi.RequestFileData) (string, string) {
+	t.Helper()
+
+	reader, ok := file.(tgbotapi.FileReader)
+	require.True(t, ok, "media must be uploaded as a file, got %T", file)
+
+	data, err := io.ReadAll(reader.Reader)
+	require.NoError(t, err)
+
+	return reader.Name, string(data)
+}
+
+func TestResolve_PrivateAssetPhotoUploadedAsFile(t *testing.T) {
+	env, opened := assetStorageEnv(t, map[string]string{"x.png": "png-bytes"})
+
+	var sent tgbotapi.Chattable
+	env.SendTelegramMessageFunc = func(ctx context.Context, chatID int64, msg tgbotapi.Chattable) (int64, error) {
+		photo, ok := msg.(tgbotapi.PhotoConfig)
+		require.True(t, ok, "expected PhotoConfig, got %T", msg)
+		name, data := uploadedBytes(t, photo.File)
+		require.Equal(t, "x.png", name)
+		require.Equal(t, "png-bytes", data)
+		sent = msg
+		return 333, nil
 	}
+
+	params := model.TelegramSendPostParams{
+		NotePathID:     123,
+		DBChatID:       456,
+		TelegramChatID: 789,
+		Post: model.TelegramPost{
+			Content: "Message with image",
+			Media:   []string{"https://example.com" + model.NoteAssetURLPath("abc123", "x.png")},
+		},
+	}
+
+	err := sendtelegrammessage.Resolve(context.Background(), env, params)
+	require.NoError(t, err)
+	require.NotNil(t, sent)
+	require.Equal(t, "abc123", env.NoteAssetsBySha256HashCalls()[0].Sha256Hash)
+	require.True(t, opened["x.png"].closed)
+	require.Equal(t, int64(333), env.InsertTelegramPublishSentMessageCalls()[0].Arg.MessageID)
+}
+
+func TestResolve_MediaGroupUploadedAsFiles(t *testing.T) {
+	env, opened := assetStorageEnv(t, map[string]string{
+		"a.png": "a-bytes",
+		"b.mp4": "b-bytes",
+	})
+
+	env.SendTelegramMessageFunc = func(ctx context.Context, chatID int64, msg tgbotapi.Chattable) (int64, error) {
+		group, ok := msg.(tgbotapi.MediaGroupConfig)
+		require.True(t, ok, "expected MediaGroupConfig, got %T", msg)
+		require.Len(t, group.Media, 2)
+
+		photo, ok := group.Media[0].(tgbotapi.InputMediaPhoto)
+		require.True(t, ok, "expected InputMediaPhoto, got %T", group.Media[0])
+		name, data := uploadedBytes(t, photo.Media)
+		require.Equal(t, "a.png", name)
+		require.Equal(t, "a-bytes", data)
+		require.Equal(t, "Group caption", photo.Caption)
+
+		video, ok := group.Media[1].(tgbotapi.InputMediaVideo)
+		require.True(t, ok, "expected InputMediaVideo, got %T", group.Media[1])
+		name, data = uploadedBytes(t, video.Media)
+		require.Equal(t, "b.mp4", name)
+		require.Equal(t, "b-bytes", data)
+
+		return 444, nil
+	}
+
+	params := model.TelegramSendPostParams{
+		NotePathID:     123,
+		DBChatID:       456,
+		TelegramChatID: 789,
+		Post: model.TelegramPost{
+			Content: "Group caption",
+			Media: []string{
+				"https://example.com" + model.NoteAssetURLPath("h1", "a.png"),
+				"https://example.com" + model.NoteAssetURLPath("h2", "b.mp4"),
+			},
+		},
+	}
+
+	err := sendtelegrammessage.Resolve(context.Background(), env, params)
+	require.NoError(t, err)
+	require.True(t, opened["a.png"].closed)
+	require.True(t, opened["b.mp4"].closed)
+	require.Equal(t, int64(444), env.InsertTelegramPublishSentMessageCalls()[0].Arg.MessageID)
+}
+
+func TestResolve_MissingAssetStoresError(t *testing.T) {
+	env, _ := assetStorageEnv(t, map[string]string{"other.png": "x"})
+
+	params := model.TelegramSendPostParams{
+		NotePathID:     123,
+		DBChatID:       456,
+		TelegramChatID: 789,
+		Post: model.TelegramPost{
+			Content: "Message with image",
+			Media:   []string{"https://example.com" + model.NoteAssetURLPath("abc", "x.png")},
+		},
+	}
+
+	err := sendtelegrammessage.Resolve(context.Background(), env, params)
+	require.ErrorContains(t, err, "asset not found")
+	require.Empty(t, env.SendTelegramMessageCalls())
+	require.Len(t, env.SetTelegramPublishNoteLastErrorCalls(), 1)
 }
 
 func TestResolve_Error_SendMessage(t *testing.T) {

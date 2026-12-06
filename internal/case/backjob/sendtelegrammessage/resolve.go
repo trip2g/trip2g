@@ -5,8 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"net/http"
+	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"trip2g/internal/db"
@@ -31,6 +32,8 @@ type Env interface {
 	SetTelegramPublishNoteLastError(ctx context.Context, arg db.SetTelegramPublishNoteLastErrorParams) error
 	ClearTelegramPublishNoteLastError(ctx context.Context, notePathID int64) error
 	TelegramCaptionLengthLimit(ctx context.Context, accountID *int64) int
+	NoteAssetsBySha256Hash(ctx context.Context, sha256Hash string) ([]db.NoteAsset, error)
+	GetAssetObject(ctx context.Context, asset db.NoteAsset) (io.ReadCloser, error)
 	Logger() logger.Logger
 }
 
@@ -121,12 +124,12 @@ func resolve(ctx context.Context, env Env, params model.TelegramSendPostParams) 
 		// Send as single photo (can be edited later)
 		paramsCopy := params
 		paramsCopy.Post.Content = content
-		messageID, err = tryToSendPhoto(ctx, env, paramsCopy)
+		messageID, err = sendPhoto(ctx, env, paramsCopy)
 	default:
 		// Send as media group (2-10 media files)
 		paramsCopy := params
 		paramsCopy.Post.Content = content
-		messageID, err = tryToSendMediaGroup(ctx, env, paramsCopy)
+		messageID, err = sendMediaGroup(ctx, env, paramsCopy)
 	}
 
 	if err != nil {
@@ -197,66 +200,17 @@ func resolve(ctx context.Context, env Env, params model.TelegramSendPostParams) 
 	return nil
 }
 
-func tryToSendPhoto(ctx context.Context, env Env, params model.TelegramSendPostParams) (int64, error) {
-	messageID, convertErr := sendPhoto(ctx, env, params, false)
-	if convertErr != nil {
-		// workaround for localhost minio or something similar.
-		if strings.Contains(convertErr.Error(), "wrong HTTP URL specified") {
-			messageID, convertErr = sendPhoto(ctx, env, params, true)
-		}
-
-		if convertErr != nil {
-			return 0, fmt.Errorf("failed to sendPhoto: %w", convertErr)
-		}
-	}
-
-	return messageID, nil
-}
-
-func tryToSendMediaGroup(ctx context.Context, env Env, params model.TelegramSendPostParams) (int64, error) {
-	messageID, convertErr := sendMediaGroup(ctx, env, params, false)
-	if convertErr != nil {
-		// workaround for localhost minio or unreachable URLs
-		if strings.Contains(convertErr.Error(), "wrong HTTP URL specified") ||
-			strings.Contains(convertErr.Error(), "EXTERNAL_URL_INVALID") {
-			messageID, convertErr = sendMediaGroup(ctx, env, params, true)
-		}
-
-		if convertErr != nil {
-			return 0, fmt.Errorf("failed to send media group: %w", convertErr)
-		}
-	}
-
-	return messageID, nil
-}
-
-func sendPhoto(ctx context.Context, env Env, params model.TelegramSendPostParams, stream bool) (int64, error) {
-	var file tgbotapi.RequestFileData
-
+func sendPhoto(ctx context.Context, env Env, params model.TelegramSendPostParams) (int64, error) {
 	mediaURL := params.Post.Media[0]
 
-	if !stream {
-		file = tgbotapi.FileURL(mediaURL)
-	} else {
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, mediaURL, nil)
-		if err != nil {
-			return 0, fmt.Errorf("failed to create request for media URL: %w", err)
-		}
-
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil {
-			return 0, fmt.Errorf("failed to fetch media URL: %w", err)
-		}
-
-		defer resp.Body.Close()
-
-		file = tgbotapi.FileReader{
-			Name:   filepath.Base(mediaURL),
-			Reader: resp.Body,
-		}
+	reader, fileName, err := openMedia(ctx, env, mediaURL)
+	if err != nil {
+		return 0, fmt.Errorf("failed to sendPhoto: %w", err)
 	}
+	defer reader.Close()
 
-	// Check if it's a video or photo
+	file := tgbotapi.FileReader{Name: fileName, Reader: reader}
+
 	if tgtd.IsVideoURL(mediaURL) {
 		video := tgbotapi.NewVideo(params.TelegramChatID, file)
 		video.Caption = params.Post.Content
@@ -273,36 +227,19 @@ func sendPhoto(ctx context.Context, env Env, params model.TelegramSendPostParams
 	return env.SendTelegramMessage(ctx, params.DBChatID, photo)
 }
 
-func sendMediaGroup(ctx context.Context, env Env, params model.TelegramSendPostParams, stream bool) (int64, error) {
+func sendMediaGroup(ctx context.Context, env Env, params model.TelegramSendPostParams) (int64, error) {
 	var mediaGroup []interface{}
 
 	for i, mediaURL := range params.Post.Media {
-		// Determine media type based on extension
 		ext := strings.ToLower(filepath.Ext(mediaURL))
 
-		var fileData tgbotapi.RequestFileData
-
-		if !stream {
-			fileData = tgbotapi.FileURL(mediaURL)
-		} else {
-			// Download the file and send as stream
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, mediaURL, nil)
-			if err != nil {
-				return 0, fmt.Errorf("failed to create request for media URL %s: %w", mediaURL, err)
-			}
-
-			resp, err := http.DefaultClient.Do(req)
-			if err != nil {
-				return 0, fmt.Errorf("failed to fetch media URL %s: %w", mediaURL, err)
-			}
-
-			defer resp.Body.Close()
-
-			fileData = tgbotapi.FileReader{
-				Name:   filepath.Base(mediaURL),
-				Reader: resp.Body,
-			}
+		reader, fileName, err := openMedia(ctx, env, mediaURL)
+		if err != nil {
+			return 0, fmt.Errorf("failed to send media group: %w", err)
 		}
+		defer reader.Close()
+
+		fileData := tgbotapi.FileReader{Name: fileName, Reader: reader}
 
 		var media interface{}
 
@@ -338,4 +275,32 @@ func sendMediaGroup(ctx context.Context, env Env, params model.TelegramSendPostP
 	}
 
 	return messageID, nil
+}
+
+// openMedia reads a note asset from storage so it is uploaded to Telegram as a
+// file: Telegram cannot fetch assets of private notes or non-public instances.
+func openMedia(ctx context.Context, env Env, mediaURL string) (io.ReadCloser, string, error) {
+	hash, fileName, ok := model.ParseNoteAssetURL(mediaURL)
+	if !ok {
+		return nil, "", fmt.Errorf("not a note asset URL: %s", mediaURL)
+	}
+
+	assets, err := env.NoteAssetsBySha256Hash(ctx, hash)
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to look up asset %s: %w", mediaURL, err)
+	}
+
+	idx := slices.IndexFunc(assets, func(a db.NoteAsset) bool {
+		return a.FileName == fileName
+	})
+	if idx < 0 {
+		return nil, "", fmt.Errorf("asset not found: %s", mediaURL)
+	}
+
+	reader, err := env.GetAssetObject(ctx, assets[idx])
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to read asset %s: %w", mediaURL, err)
+	}
+
+	return reader, fileName, nil
 }
