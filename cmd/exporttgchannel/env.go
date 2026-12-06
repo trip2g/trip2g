@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -53,6 +55,14 @@ type cliEnv struct{}
 func (e *cliEnv) Logger() logger.Logger                { return &cliLogger{} }
 func (e *cliEnv) LogLevel() string                     { return "" }
 func (e *cliEnv) DecryptData(b []byte) ([]byte, error) { return b, nil }
+
+func (e *cliEnv) NoteAssetsBySha256Hash(_ context.Context, _ string) ([]db.NoteAsset, error) {
+	return nil, errors.New("note assets are not available in the export CLI")
+}
+
+func (e *cliEnv) GetAssetObject(_ context.Context, _ db.NoteAsset) (io.ReadCloser, error) {
+	return nil, errors.New("note assets are not available in the export CLI")
+}
 
 func (e *cliEnv) GetTelegramPublishAccountChatAccessHash(_ context.Context, _ db.GetTelegramPublishAccountChatAccessHashParams) (*string, error) {
 	return nil, nil

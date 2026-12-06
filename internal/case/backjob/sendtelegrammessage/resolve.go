@@ -5,9 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"io"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 	"trip2g/internal/db"
@@ -32,8 +30,7 @@ type Env interface {
 	SetTelegramPublishNoteLastError(ctx context.Context, arg db.SetTelegramPublishNoteLastErrorParams) error
 	ClearTelegramPublishNoteLastError(ctx context.Context, notePathID int64) error
 	TelegramCaptionLengthLimit(ctx context.Context, accountID *int64) int
-	NoteAssetsBySha256Hash(ctx context.Context, sha256Hash string) ([]db.NoteAsset, error)
-	GetAssetObject(ctx context.Context, asset db.NoteAsset) (io.ReadCloser, error)
+	tgtd.AssetReader
 	Logger() logger.Logger
 }
 
@@ -203,13 +200,13 @@ func resolve(ctx context.Context, env Env, params model.TelegramSendPostParams) 
 func sendPhoto(ctx context.Context, env Env, params model.TelegramSendPostParams) (int64, error) {
 	mediaURL := params.Post.Media[0]
 
-	reader, fileName, err := openMedia(ctx, env, mediaURL)
+	reader, asset, err := tgtd.OpenNoteAsset(ctx, env, mediaURL)
 	if err != nil {
 		return 0, fmt.Errorf("failed to sendPhoto: %w", err)
 	}
 	defer reader.Close()
 
-	file := tgbotapi.FileReader{Name: fileName, Reader: reader}
+	file := tgbotapi.FileReader{Name: asset.FileName, Reader: reader}
 
 	if tgtd.IsVideoURL(mediaURL) {
 		video := tgbotapi.NewVideo(params.TelegramChatID, file)
@@ -233,13 +230,13 @@ func sendMediaGroup(ctx context.Context, env Env, params model.TelegramSendPostP
 	for i, mediaURL := range params.Post.Media {
 		ext := strings.ToLower(filepath.Ext(mediaURL))
 
-		reader, fileName, err := openMedia(ctx, env, mediaURL)
+		reader, asset, err := tgtd.OpenNoteAsset(ctx, env, mediaURL)
 		if err != nil {
 			return 0, fmt.Errorf("failed to send media group: %w", err)
 		}
 		defer reader.Close()
 
-		fileData := tgbotapi.FileReader{Name: fileName, Reader: reader}
+		fileData := tgbotapi.FileReader{Name: asset.FileName, Reader: reader}
 
 		var media interface{}
 
@@ -275,32 +272,4 @@ func sendMediaGroup(ctx context.Context, env Env, params model.TelegramSendPostP
 	}
 
 	return messageID, nil
-}
-
-// openMedia reads a note asset from storage so it is uploaded to Telegram as a
-// file: Telegram cannot fetch assets of private notes or non-public instances.
-func openMedia(ctx context.Context, env Env, mediaURL string) (io.ReadCloser, string, error) {
-	hash, fileName, ok := model.ParseNoteAssetURL(mediaURL)
-	if !ok {
-		return nil, "", fmt.Errorf("not a note asset URL: %s", mediaURL)
-	}
-
-	assets, err := env.NoteAssetsBySha256Hash(ctx, hash)
-	if err != nil {
-		return nil, "", fmt.Errorf("failed to look up asset %s: %w", mediaURL, err)
-	}
-
-	idx := slices.IndexFunc(assets, func(a db.NoteAsset) bool {
-		return a.FileName == fileName
-	})
-	if idx < 0 {
-		return nil, "", fmt.Errorf("asset not found: %s", mediaURL)
-	}
-
-	reader, err := env.GetAssetObject(ctx, assets[idx])
-	if err != nil {
-		return nil, "", fmt.Errorf("failed to read asset %s: %w", mediaURL, err)
-	}
-
-	return reader, fileName, nil
 }
