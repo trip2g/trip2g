@@ -18,7 +18,14 @@ Notes with those tags publish to that channel as soon as they are synced.
 
 The note still needs both `telegram_publish_at` and `telegram_publish_tags`. Instant Tags change when a note is delivered, not whether it needs a date. A note missing either property is skipped.
 
-Every sync of a changed note sends a new message to the test channel, and the earlier ones stay. Instant posts are never edited, so you get a fresh render each time — including media, which Telegram does not let an edit replace.
+The preview is sent once per note and channel. After that, a sync does not send a new message:
+
+- **Through a bot**, each sync of a changed note edits the preview already in the test channel. Text, formatting and links update; photos, videos and the post type do not, because Telegram does not let an edit replace media.
+- **Through an account**, the preview is not edited at all. It stays as it was first sent.
+
+To get a fresh preview, for example after changing a photo, open the post in admin panel → **Telegram posts** and click **Reset**, then sync the note. Reset deletes the bot's preview from the test channel and lets the next sync send a new one. On a post that has already gone out, Reset also deletes it from your real channel, so use it this way only before the publish time.
+
+A tag mapped as an Instant Tag after the note was synced gets no preview until the note is synced again with a change.
 
 The preview does not use up the schedule. The note stays unpublished, and the real post goes out at its own time.
 

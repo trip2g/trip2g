@@ -13,9 +13,9 @@ trip2g can import posts from a Telegram channel and turn each one into an Obsidi
 - Formatting is preserved: bold, italic, links
 - Custom emoji are converted to Obsidian-compatible format
 
-**Media:**
-- Photos are downloaded and attached to the note
-- Videos are downloaded and added as links
+**Media** (only with **With Media** on, which is off by default):
+- Photos, videos and files are downloaded into the `assets/` folder next to the notes and embedded at the top of the note
+- An album becomes one note with all its media
 
 **Links between posts:**
 - Links to other posts in the channel become wikilinks
@@ -43,12 +43,51 @@ The title comes from the first 7 words of the post. Emoji and markdown formattin
 **Metadata written to each note:**
 - `telegram_publish_channel_id` — channel ID
 - `telegram_publish_message_id` — message ID
+- `telegram_publish_message_link` — link to the original post, `https://t.me/c/<channel ID>/<message ID>`
 - `telegram_publish_at` — original publish date
+- `telegram_import_allow_override: true` — lets a later import overwrite the note, see below
+
+The notes carry `telegram_publish_at` but no `telegram_publish_tags`, so they are not queued for publishing, and each gets an "incomplete telegram publish metadata" note warning. Do not add `telegram_publish_tags` to an imported note unless you mean to post it again: its date is in the past, so it would go out on the scheduler's next run.
 
 **Running the import multiple times:**
 - Posts already present in the vault are skipped
 - If you delete a note, re-running the import recreates it
 - New posts added to the channel since the last import are imported on the next run
+
+### Run an import
+
+The import runs as a [[en/user/telegram-accounts|connected Telegram account]], not a bot. In the admin panel, open **Telegram Accounts** → the account. Its chats and channels are listed; click **Import** on the channel and fill in the form. The same form takes these fields, and the `importTelegramAccountChannel` mutation takes the same input (see [[en/user/telegram-api]]):
+
+| Field | Default | What it does |
+|-------|---------|--------------|
+| `accountId` | — | The connected account to read the channel with |
+| `channelId` | — | The channel's ID as the account's chat list gives it: the `id` from `telegramAccount(id) { dialogs { id title type } }`. It is the bare positive number, not the `-100…` form bots use. The account must have the channel among its chats |
+| `basePath` | — | Vault folder for the notes, for example `channel`. A leading `/` is dropped; `..` is refused |
+| `withMedia` | `false` | Download photos, videos and files. Off: the embeds are still written into the notes, but the files are not downloaded, so the embeds are broken |
+| `skipExists` | `true` | Skip posts that already have a note, matched by channel ID and message ID |
+
+The mutation only queues the import and answers `success: true` at once. The notes appear as the import works through the channel.
+
+### What the import creates
+
+All paths are inside `basePath`:
+
+| Path | What it is |
+|------|------------|
+| `<title>.md` | One note per post. An album is one note |
+| `<title> (<message ID>).md` | A post whose title is already taken by another post |
+| `message-<message ID>.md` | A post with no usable text, such as a bare photo |
+| `assets/<message ID>_<n>.<ext>` | Media of the post, embedded at the top of its note as `![[./assets/…]]` |
+| `assets/tg_ce_<emoji ID>.webp` | A custom emoji, downloaded whatever `withMedia` says |
+| `_index.md` | Every post of the channel, oldest first: a `YYYY-MM-DD HH:00` line, then a wikilink to the note. Rewritten on every run |
+
+**Title.** The first non-empty line of the post, without formatting, links, custom emoji, timecodes and leading emoji or punctuation, cut to 7 words. Characters other than letters, digits, spaces, `-`, `_` and `.` are dropped.
+
+**Links between posts.** A link in a post to `t.me/…/<message ID>` of a post in the import becomes `[[title]]`, or `[[title|link text]]` when the link text differs from the title.
+
+**Custom emoji.** Each custom emoji becomes an image, `![alt](./assets/tg_ce_<emoji ID>.webp)`. If the download fails, the image points at `https://ce.trip2g.com/<emoji ID>.webp` instead. How these render is in [[en/user/telegram-emoji]].
+
+**Overwriting.** With `skipExists: false`, a post that already has a note is imported again over it, but only if that note still has `telegram_import_allow_override: true`. Set it to `false` in a note you have edited to keep the import from replacing it.
 
 ### Limitations
 

@@ -79,6 +79,7 @@ title: "Navigation"
 - [[en/user/telegram-import|Import from Telegram]]
 - [[en/user/telegram-emoji|Custom emoji]]
 - [[en/user/telegram-access|Telegram group access]]
+- [[en/user/telegram-api|Telegram through the API]]
 - [[en/user/monetization|Monetization]]
 - [[en/user/instaframes|Instagram carousels]]
 - [[en/user/rss|RSS feeds]]
