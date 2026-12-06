@@ -67,7 +67,7 @@ Code: `internal/mdloader/validate.go`.
 
 ## Metrics
 
-The metrics updater (`internal/metrics/updater.go`) reads the latest loader's notes on each tick and sets two gauges from the warnings of its most recent load. A level or validator that no longer has warnings loses its series, so alerts see the current state, not a running total.
+The metrics updater (`internal/metrics/updater.go`) reads the latest loader's notes on each tick and sets two gauges from the warnings of its most recent load. The values are the current state, not a running total: all three levels of `trip2g_note_warnings` always exist (0 when empty), and a validator that no longer returns messages loses its series.
 
 | Metric | Labels | Value |
 |---|---|---|
