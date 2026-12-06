@@ -94,7 +94,7 @@ All paths are inside `basePath`:
 
 **Overwriting.** With `skipExists: false`, already imported posts are written again into `basePath`. Where a note already sits at the target path, it is replaced only if it still has `telegram_import_allow_override: true`; set it to `false` in a note you have edited to keep it. Where nothing sits at the target path, for example because the old copy is in another folder, a new note is created next to the old one.
 
-**Posts you published from the vault come back as duplicates.** A note published to the channel through `telegram_publish_tags` does not get `telegram_publish_channel_id` or `telegram_publish_message_id` written into it: trip2g keeps that record in its database, not in the note. An import of that channel cannot tell that the post came from a note, so it creates a second note for it under `basePath`. Either import the channel before you start publishing to it from notes, or delete the duplicates after the import. Every imported note has `telegram_publish_message_link`, so a duplicate is the one with that property whose text matches a note you wrote.
+**Posts you published from the vault are not imported.** trip2g remembers every post it sent to a channel from a note, through a bot or through an account. An import of that channel skips such a post whatever `skipExists` says, so no second note appears under `basePath`; the note you published from is left as it is. A link to that post from another post becomes a wikilink to the note you published from, as a path from the vault root: `[[blog/my-post]]`. The `_index.md` line for the post points there too. If the note you published from has been deleted, the post is imported like any other.
 
 ### Limitations
 
