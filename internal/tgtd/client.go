@@ -104,14 +104,11 @@ func retryOnFloodWait[T any](ctx context.Context, log logger.Logger, fn func() (
 }
 
 // isTransientError checks if error is a transient error that should be retried.
-// Covers: 403 status code, connection reset by peer.
 func isTransientError(err error) bool {
 	if err == nil {
 		return false
 	}
-	errStr := err.Error()
-	return strings.Contains(errStr, "unexpected status code: 403") ||
-		strings.Contains(errStr, "connection reset by peer")
+	return strings.Contains(err.Error(), "connection reset by peer")
 }
 
 // retryOnTransientError executes fn and retries on transient network errors.
