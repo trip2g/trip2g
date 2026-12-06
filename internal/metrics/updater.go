@@ -146,13 +146,13 @@ func NewUpdater(env Env, interval time.Duration, reg prometheus.Registerer) *Upd
 	noteWarnings := prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "trip2g_note_warnings",
 		Help: "Number of notes with at least one warning of each level (info, warning, critical) in the latest load",
-	}, []string{"level"})
+	}, []string{labelLevel})
 	reg.MustRegister(noteWarnings)
 
 	validatorMsgs := prometheus.NewGaugeVec(prometheus.GaugeOpts{
 		Name: "trip2g_note_validator_messages",
 		Help: "Number of messages each validator note returns in the latest load, by level. Problems with a validate value or target that names no validator use validator=\"" + model.ValidatorUnresolved + "\"",
-	}, []string{"validator", "level"})
+	}, []string{labelValidator, labelLevel})
 	reg.MustRegister(validatorMsgs)
 
 	return &Updater{
@@ -280,6 +280,11 @@ func (u *Updater) updateNoteWarningMetrics() {
 
 // Federation key directions: an inbound key lets a peer read this base, an
 // outbound key lets this base read a peer (it carries the peer's kb_url).
+const (
+	labelLevel     = "level"
+	labelValidator = "validator"
+)
+
 const (
 	directionInbound  = "inbound"
 	directionOutbound = "outbound"

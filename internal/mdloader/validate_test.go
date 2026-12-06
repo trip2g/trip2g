@@ -361,7 +361,11 @@ local re = std.native('regexMatch');
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: RUNTIME ERROR: error parsing regexp: missing closing ): `(`", Validator: "rules.md"},
+				{
+					Level:     model.NoteWarningCritical,
+					Message:   "validate rules.md: RUNTIME ERROR: error parsing regexp: missing closing ): `(`",
+					Validator: "rules.md",
+				},
 			},
 		},
 	}

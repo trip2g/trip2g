@@ -520,29 +520,29 @@ func TestUpdater_NoteWarnings(t *testing.T) {
 	u := NewUpdater(env, 0, reg)
 	u.updateMetrics(context.Background())
 
-	critical := findMetric(t, reg, "trip2g_note_warnings", map[string]string{"level": "critical"})
+	critical := findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "critical"})
 	require.InDelta(t, 2, critical.GetGauge().GetValue(), 1e-9)
 
-	warning := findMetric(t, reg, "trip2g_note_warnings", map[string]string{"level": "warning"})
+	warning := findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "warning"})
 	require.InDelta(t, 1, warning.GetGauge().GetValue(), 1e-9)
 
-	info := findMetric(t, reg, "trip2g_note_warnings", map[string]string{"level": "info"})
+	info := findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "info"})
 	require.InDelta(t, 1, info.GetGauge().GetValue(), 1e-9, "notes, not messages")
 
-	bWarning := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{"validator": "rules/b.md", "level": "warning"})
+	bWarning := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{labelValidator: "rules/b.md", labelLevel: "warning"})
 	require.InDelta(t, 1, bWarning.GetGauge().GetValue(), 1e-9)
 
-	msgs := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{"validator": "rules/a.md", "level": "critical"})
+	msgs := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{labelValidator: "rules/a.md", labelLevel: "critical"})
 	require.InDelta(t, 2, msgs.GetGauge().GetValue(), 1e-9)
 
-	unresolved := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{"validator": model.ValidatorUnresolved, "level": "critical"})
+	unresolved := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{labelValidator: model.ValidatorUnresolved, labelLevel: "critical"})
 	require.InDelta(t, 1, unresolved.GetGauge().GetValue(), 1e-9)
 
 	u.updateMetrics(context.Background())
 
-	critical = findMetric(t, reg, "trip2g_note_warnings", map[string]string{"level": "critical"})
+	critical = findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "critical"})
 	require.InDelta(t, 1, critical.GetGauge().GetValue(), 1e-9)
-	warning = findMetric(t, reg, "trip2g_note_warnings", map[string]string{"level": "warning"})
+	warning = findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "warning"})
 	require.InDelta(t, 0, warning.GetGauge().GetValue(), 1e-9)
 
 	families, err := reg.Gather()
