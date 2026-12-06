@@ -5,6 +5,7 @@ package updatetelegramaccountmessage_test
 
 import (
 	"context"
+	"io"
 	"sync"
 	"trip2g/internal/case/backjob/updatetelegramaccountmessage"
 	"trip2g/internal/db"
@@ -23,6 +24,9 @@ var _ updatetelegramaccountmessage.Env = &EnvMock{}
 //		mockedEnv := &EnvMock{
 //			DecryptDataFunc: func(ciphertext []byte) ([]byte, error) {
 //				panic("mock out the DecryptData method")
+//			},
+//			GetAssetObjectFunc: func(ctx context.Context, asset db.NoteAsset) (io.ReadCloser, error) {
+//				panic("mock out the GetAssetObject method")
 //			},
 //			GetTelegramAccountByIDFunc: func(ctx context.Context, id int64) (db.TelegramAccount, error) {
 //				panic("mock out the GetTelegramAccountByID method")
@@ -44,6 +48,9 @@ var _ updatetelegramaccountmessage.Env = &EnvMock{}
 //			},
 //			LoggerFunc: func() logger.Logger {
 //				panic("mock out the Logger method")
+//			},
+//			NoteAssetsBySha256HashFunc: func(ctx context.Context, sha256Hash string) ([]db.NoteAsset, error) {
+//				panic("mock out the NoteAssetsBySha256Hash method")
 //			},
 //			TelegramCaptionLengthLimitFunc: func(ctx context.Context, accountID *int64) int {
 //				panic("mock out the TelegramCaptionLengthLimit method")
@@ -67,6 +74,9 @@ type EnvMock struct {
 	// DecryptDataFunc mocks the DecryptData method.
 	DecryptDataFunc func(ciphertext []byte) ([]byte, error)
 
+	// GetAssetObjectFunc mocks the GetAssetObject method.
+	GetAssetObjectFunc func(ctx context.Context, asset db.NoteAsset) (io.ReadCloser, error)
+
 	// GetTelegramAccountByIDFunc mocks the GetTelegramAccountByID method.
 	GetTelegramAccountByIDFunc func(ctx context.Context, id int64) (db.TelegramAccount, error)
 
@@ -88,6 +98,9 @@ type EnvMock struct {
 	// LoggerFunc mocks the Logger method.
 	LoggerFunc func() logger.Logger
 
+	// NoteAssetsBySha256HashFunc mocks the NoteAssetsBySha256Hash method.
+	NoteAssetsBySha256HashFunc func(ctx context.Context, sha256Hash string) ([]db.NoteAsset, error)
+
 	// TelegramCaptionLengthLimitFunc mocks the TelegramCaptionLengthLimit method.
 	TelegramCaptionLengthLimitFunc func(ctx context.Context, accountID *int64) int
 
@@ -106,6 +119,13 @@ type EnvMock struct {
 		DecryptData []struct {
 			// Ciphertext is the ciphertext argument value.
 			Ciphertext []byte
+		}
+		// GetAssetObject holds details about calls to the GetAssetObject method.
+		GetAssetObject []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Asset is the asset argument value.
+			Asset db.NoteAsset
 		}
 		// GetTelegramAccountByID holds details about calls to the GetTelegramAccountByID method.
 		GetTelegramAccountByID []struct {
@@ -148,6 +168,13 @@ type EnvMock struct {
 		// Logger holds details about calls to the Logger method.
 		Logger []struct {
 		}
+		// NoteAssetsBySha256Hash holds details about calls to the NoteAssetsBySha256Hash method.
+		NoteAssetsBySha256Hash []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+			// Sha256Hash is the sha256Hash argument value.
+			Sha256Hash string
+		}
 		// TelegramCaptionLengthLimit holds details about calls to the TelegramCaptionLengthLimit method.
 		TelegramCaptionLengthLimit []struct {
 			// Ctx is the ctx argument value.
@@ -178,6 +205,7 @@ type EnvMock struct {
 		}
 	}
 	lockDecryptData                                       sync.RWMutex
+	lockGetAssetObject                                    sync.RWMutex
 	lockGetTelegramAccountByID                            sync.RWMutex
 	lockGetTelegramPublishAccountChatAccessHash           sync.RWMutex
 	lockGetTelegramPublishAccountInstantChatAccessHash    sync.RWMutex
@@ -185,6 +213,7 @@ type EnvMock struct {
 	lockGetTelegramPublishSentAccountMessagePostType      sync.RWMutex
 	lockLogLevel                                          sync.RWMutex
 	lockLogger                                            sync.RWMutex
+	lockNoteAssetsBySha256Hash                            sync.RWMutex
 	lockTelegramCaptionLengthLimit                        sync.RWMutex
 	lockUpdateTelegramPublishAccountChatAccessHash        sync.RWMutex
 	lockUpdateTelegramPublishAccountInstantChatAccessHash sync.RWMutex
@@ -220,6 +249,42 @@ func (mock *EnvMock) DecryptDataCalls() []struct {
 	mock.lockDecryptData.RLock()
 	calls = mock.calls.DecryptData
 	mock.lockDecryptData.RUnlock()
+	return calls
+}
+
+// GetAssetObject calls GetAssetObjectFunc.
+func (mock *EnvMock) GetAssetObject(ctx context.Context, asset db.NoteAsset) (io.ReadCloser, error) {
+	if mock.GetAssetObjectFunc == nil {
+		panic("EnvMock.GetAssetObjectFunc: method is nil but Env.GetAssetObject was just called")
+	}
+	callInfo := struct {
+		Ctx   context.Context
+		Asset db.NoteAsset
+	}{
+		Ctx:   ctx,
+		Asset: asset,
+	}
+	mock.lockGetAssetObject.Lock()
+	mock.calls.GetAssetObject = append(mock.calls.GetAssetObject, callInfo)
+	mock.lockGetAssetObject.Unlock()
+	return mock.GetAssetObjectFunc(ctx, asset)
+}
+
+// GetAssetObjectCalls gets all the calls that were made to GetAssetObject.
+// Check the length with:
+//
+//	len(mockedEnv.GetAssetObjectCalls())
+func (mock *EnvMock) GetAssetObjectCalls() []struct {
+	Ctx   context.Context
+	Asset db.NoteAsset
+} {
+	var calls []struct {
+		Ctx   context.Context
+		Asset db.NoteAsset
+	}
+	mock.lockGetAssetObject.RLock()
+	calls = mock.calls.GetAssetObject
+	mock.lockGetAssetObject.RUnlock()
 	return calls
 }
 
@@ -454,6 +519,42 @@ func (mock *EnvMock) LoggerCalls() []struct {
 	mock.lockLogger.RLock()
 	calls = mock.calls.Logger
 	mock.lockLogger.RUnlock()
+	return calls
+}
+
+// NoteAssetsBySha256Hash calls NoteAssetsBySha256HashFunc.
+func (mock *EnvMock) NoteAssetsBySha256Hash(ctx context.Context, sha256Hash string) ([]db.NoteAsset, error) {
+	if mock.NoteAssetsBySha256HashFunc == nil {
+		panic("EnvMock.NoteAssetsBySha256HashFunc: method is nil but Env.NoteAssetsBySha256Hash was just called")
+	}
+	callInfo := struct {
+		Ctx        context.Context
+		Sha256Hash string
+	}{
+		Ctx:        ctx,
+		Sha256Hash: sha256Hash,
+	}
+	mock.lockNoteAssetsBySha256Hash.Lock()
+	mock.calls.NoteAssetsBySha256Hash = append(mock.calls.NoteAssetsBySha256Hash, callInfo)
+	mock.lockNoteAssetsBySha256Hash.Unlock()
+	return mock.NoteAssetsBySha256HashFunc(ctx, sha256Hash)
+}
+
+// NoteAssetsBySha256HashCalls gets all the calls that were made to NoteAssetsBySha256Hash.
+// Check the length with:
+//
+//	len(mockedEnv.NoteAssetsBySha256HashCalls())
+func (mock *EnvMock) NoteAssetsBySha256HashCalls() []struct {
+	Ctx        context.Context
+	Sha256Hash string
+} {
+	var calls []struct {
+		Ctx        context.Context
+		Sha256Hash string
+	}
+	mock.lockNoteAssetsBySha256Hash.RLock()
+	calls = mock.calls.NoteAssetsBySha256Hash
+	mock.lockNoteAssetsBySha256Hash.RUnlock()
 	return calls
 }
 

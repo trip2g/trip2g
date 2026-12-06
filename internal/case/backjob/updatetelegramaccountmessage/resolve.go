@@ -25,6 +25,7 @@ type Env interface {
 	GetTelegramAccountByID(ctx context.Context, id int64) (db.TelegramAccount, error)
 	DecryptData(ciphertext []byte) ([]byte, error)
 	TelegramCaptionLengthLimit(ctx context.Context, accountID *int64) int
+	tgtd.AssetReader
 	// Access hash cache (tgtd.ClientEnv)
 	GetTelegramPublishAccountChatAccessHash(ctx context.Context, arg db.GetTelegramPublishAccountChatAccessHashParams) (*string, error)
 	GetTelegramPublishAccountInstantChatAccessHash(ctx context.Context, arg db.GetTelegramPublishAccountInstantChatAccessHashParams) (*string, error)
