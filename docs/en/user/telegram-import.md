@@ -87,7 +87,14 @@ All paths are inside `basePath`:
 
 **Custom emoji.** Each custom emoji becomes an image, `![alt](./assets/tg_ce_<emoji ID>.webp)`. If the download fails, the image points at `https://ce.trip2g.com/<emoji ID>.webp` instead. How these render is in [[en/user/telegram-emoji]].
 
-**Overwriting.** With `skipExists: false`, a post that already has a note is imported again over it, but only if that note still has `telegram_import_allow_override: true`. Set it to `false` in a note you have edited to keep the import from replacing it.
+**What counts as already imported.** A post is imported if any note in the whole vault has its pair of `telegram_publish_channel_id` and `telegram_publish_message_id`. The folder does not matter: `basePath` is not part of the check. So:
+
+- Moving or renaming the imported notes keeps them imported.
+- Importing again into a new `basePath` while the old copy exists imports nothing. To move an archive to a new folder by re-importing, delete the old copy first.
+
+**Overwriting.** With `skipExists: false`, already imported posts are written again into `basePath`. Where a note already sits at the target path, it is replaced only if it still has `telegram_import_allow_override: true`; set it to `false` in a note you have edited to keep it. Where nothing sits at the target path, for example because the old copy is in another folder, a new note is created next to the old one.
+
+**Posts you published from the vault come back as duplicates.** A note published to the channel through `telegram_publish_tags` does not get `telegram_publish_channel_id` or `telegram_publish_message_id` written into it: trip2g keeps that record in its database, not in the note. An import of that channel cannot tell that the post came from a note, so it creates a second note for it under `basePath`. Either import the channel before you start publishing to it from notes, or delete the duplicates after the import. Every imported note has `telegram_publish_message_link`, so a duplicate is the one with that property whose text matches a note you wrote.
 
 ### Limitations
 
