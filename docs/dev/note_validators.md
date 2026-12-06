@@ -71,10 +71,10 @@ The metrics updater (`internal/metrics/updater.go`) reads the latest loader's no
 
 | Metric | Labels | Value |
 |---|---|---|
-| `trip2g_note_warnings` | `level` = `info`, `warning`, `critical` | Notes with at least one warning of that level. Counts every warning source, not only validators. |
-| `trip2g_note_validator_messages` | `validator`, `level` | Messages the validator note returns, summed over all notes that list it. |
+| `trip2g_note_warnings` | `level` = `info`, `warning`, `critical` | Notes with at least one warning of that level (a note counts once per level, however many warnings it has). Counts every warning source, not only validators. All three series always exist, 0 when empty. |
+| `trip2g_note_validator_messages` | `validator`, `level` | Messages the validator note returns, summed over all notes that list it. Also counts the validator's own failures (not markdown, parse or evaluation errors) under its path. |
 
-`NoteWarning.Validator` carries the validator note's path, so the metric needs no message parsing. A validator note that is not markdown, fails to parse or fails to evaluate is reported under its own path. A broken `validate` value or a target that is not found names no validator and uses `validator="<unresolved>"` (`model.ValidatorUnresolved`). Cardinality is bounded by the number of validator notes in the vault. Warnings from other sources have an empty `Validator` and appear only in `trip2g_note_warnings`.
+`NoteWarning.Validator` carries the validator note's path, so the metric needs no message parsing. A validator note that is not markdown, fails to parse or fails to evaluate is reported under its own path. A broken `validate` value, a target that is not found or a note whose frontmatter can't be encoded names no validator and uses `validator="<unresolved>"` (`model.ValidatorUnresolved`). Cardinality is bounded by the number of validator notes in the vault. Warnings from other sources have an empty `Validator` and appear only in `trip2g_note_warnings`.
 
 Example alert: `sum by (validator) (trip2g_note_validator_messages{level="critical"}) > 0`.
 

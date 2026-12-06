@@ -41,7 +41,8 @@ const (
 )
 
 // ValidatorUnresolved is the NoteWarning.Validator of a validate-pass message
-// that names no validator note: a broken "validate" value or an unresolved target.
+// that names no validator note: a broken "validate" value, an unresolved target
+// or a note whose frontmatter can't be encoded for the validators.
 const ValidatorUnresolved = "<unresolved>"
 
 type NoteWarning struct {

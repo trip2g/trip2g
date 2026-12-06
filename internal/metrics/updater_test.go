@@ -500,6 +500,10 @@ func TestUpdater_NoteWarnings(t *testing.T) {
 		{Warnings: []model.NoteWarning{
 			{Level: model.NoteWarningCritical, Validator: model.ValidatorUnresolved},
 		}},
+		{Warnings: []model.NoteWarning{
+			{Level: model.NoteWarningInfo},
+			{Level: model.NoteWarningInfo},
+		}},
 		{},
 	}
 
@@ -522,6 +526,12 @@ func TestUpdater_NoteWarnings(t *testing.T) {
 	warning := findMetric(t, reg, "trip2g_note_warnings", map[string]string{"level": "warning"})
 	require.InDelta(t, 1, warning.GetGauge().GetValue(), 1e-9)
 
+	info := findMetric(t, reg, "trip2g_note_warnings", map[string]string{"level": "info"})
+	require.InDelta(t, 1, info.GetGauge().GetValue(), 1e-9, "notes, not messages")
+
+	bWarning := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{"validator": "rules/b.md", "level": "warning"})
+	require.InDelta(t, 1, bWarning.GetGauge().GetValue(), 1e-9)
+
 	msgs := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{"validator": "rules/a.md", "level": "critical"})
 	require.InDelta(t, 2, msgs.GetGauge().GetValue(), 1e-9)
 
@@ -532,13 +542,15 @@ func TestUpdater_NoteWarnings(t *testing.T) {
 
 	critical = findMetric(t, reg, "trip2g_note_warnings", map[string]string{"level": "critical"})
 	require.InDelta(t, 1, critical.GetGauge().GetValue(), 1e-9)
+	warning = findMetric(t, reg, "trip2g_note_warnings", map[string]string{"level": "warning"})
+	require.InDelta(t, 0, warning.GetGauge().GetValue(), 1e-9)
 
 	families, err := reg.Gather()
 	require.NoError(t, err)
 	for _, mf := range families {
 		switch mf.GetName() {
 		case "trip2g_note_warnings":
-			require.Len(t, mf.GetMetric(), 1, "the warning level vanished with its notes")
+			require.Len(t, mf.GetMetric(), 3, "every level keeps its series")
 		case "trip2g_note_validator_messages":
 			require.Len(t, mf.GetMetric(), 1, "validators of the replaced load are deleted")
 		}

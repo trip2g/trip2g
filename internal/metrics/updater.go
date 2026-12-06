@@ -53,7 +53,6 @@ type Updater struct {
 	lastFedKeys         labelTriples
 	lastFedKeySubgraphs labelPairs
 	lastFedPeers        labelPairs
-	lastNoteWarnings    labelPairs
 	lastValidatorMsgs   labelPairs
 }
 
@@ -245,22 +244,27 @@ func (u *Updater) updateMetrics(ctx context.Context) {
 }
 
 // updateNoteWarningMetrics counts the warnings of the latest loader's most
-// recent load. Levels and validators with nothing to report drop out, so
-// their series are deleted rather than left stale.
+// recent load. Every level always has a series (0 when no note has one);
+// validators with nothing to report drop out, so their series are deleted
+// rather than left stale.
 func (u *Updater) updateNoteWarningMetrics() {
 	nvs := u.env.LatestNoteViews()
 	if nvs == nil {
 		return
 	}
 
-	perLevel := labelPairs{}
+	perLevel := map[string]float64{
+		model.NoteWarningInfo.String():     0,
+		model.NoteWarningWarning.String():  0,
+		model.NoteWarningCritical.String(): 0,
+	}
 	perValidator := labelPairs{}
 	for _, note := range nvs.List {
-		var seen [model.NoteWarningCritical + 1]bool
+		seen := map[model.NoteWarningLevel]bool{}
 		for _, w := range note.Warnings {
 			if !seen[w.Level] {
 				seen[w.Level] = true
-				perLevel[[2]string{w.Level.String(), ""}]++
+				perLevel[w.Level.String()]++
 			}
 			if w.Validator != "" {
 				perValidator[[2]string{w.Validator, w.Level.String()}]++
@@ -268,7 +272,9 @@ func (u *Updater) updateNoteWarningMetrics() {
 		}
 	}
 
-	u.lastNoteWarnings = replaceGauges(u.noteWarnings, u.lastNoteWarnings, perLevel, firstOf)
+	for level, n := range perLevel {
+		u.noteWarnings.WithLabelValues(level).Set(n)
+	}
 	u.lastValidatorMsgs = replaceGauges(u.validatorMsgs, u.lastValidatorMsgs, perValidator, pair)
 }
 
@@ -348,10 +354,6 @@ func replaceGauges[K comparable](vec *prometheus.GaugeVec, last, next map[K]floa
 
 func pair(labels [2]string) []string {
 	return labels[:]
-}
-
-func firstOf(labels [2]string) []string {
-	return labels[:1]
 }
 
 func triple(labels [3]string) []string {
