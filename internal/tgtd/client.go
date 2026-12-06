@@ -479,16 +479,24 @@ func (c *Client) SendMessage(ctx context.Context, sessionData []byte, params Sen
 
 // SendPhoto sends a photo to a chat with HTML formatted caption.
 func (c *Client) SendPhoto(ctx context.Context, sessionData []byte, params SendPhotoParams) (*SendMessageResult, error) {
-	return c.sendMedia(ctx, sessionData, params.ChatID, params.PhotoURL, params.Caption, false)
+	return c.sendMedia(ctx, sessionData, mediaMessage{ChatID: params.ChatID, MediaURL: params.PhotoURL, Caption: params.Caption})
 }
 
 // SendVideo sends a video to a chat with HTML formatted caption.
 func (c *Client) SendVideo(ctx context.Context, sessionData []byte, params SendVideoParams) (*SendMessageResult, error) {
-	return c.sendMedia(ctx, sessionData, params.ChatID, params.VideoURL, params.Caption, true)
+	return c.sendMedia(ctx, sessionData, mediaMessage{ChatID: params.ChatID, MediaURL: params.VideoURL, Caption: params.Caption, IsVideo: true})
+}
+
+// mediaMessage is a single photo or video post.
+type mediaMessage struct {
+	ChatID   int64
+	MediaURL string
+	Caption  string
+	IsVideo  bool
 }
 
 // sendMedia is a helper that sends either a photo or video to a chat.
-func (c *Client) sendMedia(ctx context.Context, sessionData []byte, chatID int64, mediaURL, caption string, isVideo bool) (*SendMessageResult, error) {
+func (c *Client) sendMedia(ctx context.Context, sessionData []byte, msg mediaMessage) (*SendMessageResult, error) {
 	ctx, cancel := safeCtx(ctx)
 	defer cancel()
 
@@ -506,15 +514,12 @@ func (c *Client) sendMedia(ctx context.Context, sessionData []byte, chatID int64
 		api := client.API()
 
 		// Get peer for the chat
-		peer, peerErr := c.resolvePeer(ctx, api, chatID)
+		peer, peerErr := c.resolvePeer(ctx, api, msg.ChatID)
 		if peerErr != nil {
 			return fmt.Errorf("failed to resolve peer: %w", peerErr)
 		}
 
-		up := uploader.NewUploader(api)
-		uploaded, uploadErr := retryOnTransientError(ctx, c.log, func() (tg.InputFileClass, error) {
-			return uploadAsset(ctx, up, c.env, mediaURL)
-		})
+		uploaded, uploadErr := c.mediaUploader(api).upload(ctx, msg.MediaURL)
 		if uploadErr != nil {
 			return fmt.Errorf("failed to upload media: %w", uploadErr)
 		}
@@ -524,14 +529,14 @@ func (c *Client) sendMedia(ctx context.Context, sessionData []byte, chatID int64
 
 		// Send with retry on transient errors
 		updates, sendErr := retryOnTransientError(ctx, c.log, func() (tg.UpdatesClass, error) {
-			if isVideo {
-				return sender.To(peer).Video(ctx, uploaded, html.String(nil, caption))
+			if msg.IsVideo {
+				return sender.To(peer).Video(ctx, uploaded, html.String(nil, msg.Caption))
 			}
-			return sender.To(peer).UploadedPhoto(ctx, uploaded, html.String(nil, caption))
+			return sender.To(peer).UploadedPhoto(ctx, uploaded, html.String(nil, msg.Caption))
 		})
 		if sendErr != nil {
 			mediaType := "photo"
-			if isVideo {
+			if msg.IsVideo {
 				mediaType = "video"
 			}
 			return fmt.Errorf("failed to send %s: %w", mediaType, sendErr)
@@ -581,9 +586,7 @@ func (c *Client) SendMediaGroup(ctx context.Context, sessionData []byte, params 
 			return fmt.Errorf("failed to resolve peer: %w", peerErr)
 		}
 
-		// Upload all media files with retry on transient errors
-		up := uploader.NewUploader(api)
-		mediaInputs, uploadErr := uploadMediaFiles(ctx, c.log, up, c.env, params.MediaURLs, params.Caption)
+		mediaInputs, uploadErr := c.mediaUploader(api).album(ctx, params.MediaURLs, params.Caption)
 		if uploadErr != nil {
 			return uploadErr
 		}
@@ -618,14 +621,40 @@ func (c *Client) SendMediaGroup(ctx context.Context, sessionData []byte, params 
 	return result, nil
 }
 
-// uploadMediaFiles downloads and uploads multiple media files, returning MultiMediaOptions.
-func uploadMediaFiles(ctx context.Context, log logger.Logger, up *uploader.Uploader, assets AssetReader, mediaURLs []string, caption string) ([]message.MultiMediaOption, error) {
+// mediaUploader uploads note assets from storage to Telegram within one session.
+type mediaUploader struct {
+	up     *uploader.Uploader
+	assets AssetReader
+	log    logger.Logger
+}
+
+func (c *Client) mediaUploader(api *tg.Client) mediaUploader {
+	return mediaUploader{
+		up:     uploader.NewUploader(api),
+		assets: c.env,
+		log:    c.log,
+	}
+}
+
+// upload streams the asset behind mediaURL to Telegram, retrying transient errors.
+func (m mediaUploader) upload(ctx context.Context, mediaURL string) (tg.InputFileClass, error) {
+	return retryOnTransientError(ctx, m.log, func() (tg.InputFileClass, error) {
+		reader, asset, err := OpenNoteAsset(ctx, m.assets, mediaURL)
+		if err != nil {
+			return nil, err
+		}
+		defer reader.Close()
+
+		return m.up.Upload(ctx, uploader.NewUpload(asset.FileName, reader, asset.Size))
+	})
+}
+
+// album uploads multiple media files, returning MultiMediaOptions.
+func (m mediaUploader) album(ctx context.Context, mediaURLs []string, caption string) ([]message.MultiMediaOption, error) {
 	var mediaInputs []message.MultiMediaOption
 
 	for i, mediaURL := range mediaURLs {
-		uploaded, uploadErr := retryOnTransientError(ctx, log, func() (tg.InputFileClass, error) {
-			return uploadAsset(ctx, up, assets, mediaURL)
-		})
+		uploaded, uploadErr := m.upload(ctx, mediaURL)
 		if uploadErr != nil {
 			return nil, fmt.Errorf("upload media option %d: %w", i, uploadErr)
 		}
@@ -715,16 +744,6 @@ func OpenNoteAsset(ctx context.Context, assets AssetReader, mediaURL string) (io
 	}
 
 	return reader, rows[idx], nil
-}
-
-func uploadAsset(ctx context.Context, up *uploader.Uploader, assets AssetReader, mediaURL string) (tg.InputFileClass, error) {
-	reader, asset, err := OpenNoteAsset(ctx, assets, mediaURL)
-	if err != nil {
-		return nil, err
-	}
-	defer reader.Close()
-
-	return up.Upload(ctx, uploader.NewUpload(asset.FileName, reader, asset.Size))
 }
 
 // isVideoExtension returns true if the extension is a video format.
@@ -862,10 +881,7 @@ func (c *Client) EditMessageWithPhoto(ctx context.Context, sessionData []byte, p
 			return fmt.Errorf("failed to resolve peer: %w", peerErr)
 		}
 
-		up := uploader.NewUploader(api)
-		uploaded, uploadErr := retryOnTransientError(ctx, c.log, func() (tg.InputFileClass, error) {
-			return uploadAsset(ctx, up, c.env, params.PhotoURL)
-		})
+		uploaded, uploadErr := c.mediaUploader(api).upload(ctx, params.PhotoURL)
 		if uploadErr != nil {
 			return fmt.Errorf("failed to upload photo: %w", uploadErr)
 		}

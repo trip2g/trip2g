@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"trip2g/internal/db"
+	"trip2g/internal/logger"
 	"trip2g/internal/model"
 )
 
@@ -62,7 +63,9 @@ func TestUploadAsset_PrivateAssetUploadsStoredBytes(t *testing.T) {
 	rpc := &recordingUploadRPC{}
 	mediaURL := "https://example.com" + model.NoteAssetURLPath("abc123", "x.png")
 
-	uploaded, err := uploadAsset(context.Background(), uploader.NewUploader(rpc), assets, mediaURL)
+	m := mediaUploader{up: uploader.NewUploader(rpc), assets: assets, log: &logger.TestLogger{}}
+
+	uploaded, err := m.upload(context.Background(), mediaURL)
 	require.NoError(t, err)
 
 	file, ok := uploaded.(*tg.InputFile)
@@ -77,7 +80,25 @@ func TestUploadAsset_MissingAsset(t *testing.T) {
 	rpc := &recordingUploadRPC{}
 	mediaURL := "https://example.com" + model.NoteAssetURLPath("abc123", "x.png")
 
-	_, err := uploadAsset(context.Background(), uploader.NewUploader(rpc), assets, mediaURL)
+	m := mediaUploader{up: uploader.NewUploader(rpc), assets: assets, log: &logger.TestLogger{}}
+
+	_, err := m.upload(context.Background(), mediaURL)
 	require.ErrorContains(t, err, "asset not found")
 	require.Zero(t, rpc.parts.Len())
+}
+
+func TestMediaUploaderAlbum_UploadsEveryStoredFile(t *testing.T) {
+	assets := &storedAssets{files: map[string]string{"a.png": "aaa", "b.png": "bbb"}}
+	rpc := &recordingUploadRPC{}
+	m := mediaUploader{up: uploader.NewUploader(rpc), assets: assets, log: &logger.TestLogger{}}
+	mediaURLs := []string{
+		"https://example.com" + model.NoteAssetURLPath("h1", "a.png"),
+		"https://example.com" + model.NoteAssetURLPath("h2", "b.png"),
+	}
+
+	options, err := m.album(context.Background(), mediaURLs, "caption")
+	require.NoError(t, err)
+	require.Len(t, options, 2)
+	require.Equal(t, "aaabbb", rpc.parts.String())
+	require.Equal(t, []string{"a.png", "b.png"}, assets.closed)
 }
