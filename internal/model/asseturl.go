@@ -33,6 +33,27 @@ func NoteAssetURLPath(sha256Hash, fileName string) string {
 	return AssetRoutePrefix + sha256Hash + "/" + url.PathEscape(fileName)
 }
 
+// ParseNoteAssetURL is the inverse of NoteAssetURLPath: it extracts the
+// sha256 hash and file name from a relative or absolute note-asset URL.
+func ParseNoteAssetURL(rawURL string) (string, string, bool) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", "", false
+	}
+
+	rest, found := strings.CutPrefix(u.Path, AssetRoutePrefix)
+	if !found {
+		return "", "", false
+	}
+
+	hash, fileName, found := strings.Cut(rest, "/")
+	if !found || hash == "" || fileName == "" || strings.Contains(fileName, "/") {
+		return "", "", false
+	}
+
+	return hash, fileName, true
+}
+
 // AbsoluteURL turns a URL that may be relative (as produced by
 // NoteAssetURLPath, or any other site-relative path) into an absolute one
 // using baseURL (typically the site's configured PublicURL). Already-absolute

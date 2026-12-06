@@ -9,4 +9,3 @@ free: true
 - [[en/user/use-cases|Use Cases]]
 - [[en/circle/_index|Ten doors]]
 - [[en/thoughts/_index|Philosophy]]
-- [Try free](https://simplecloud.2pub.me)

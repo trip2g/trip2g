@@ -21,6 +21,7 @@ title: "Navigation"
 - [[en/thoughts/one-writer-per-base|One writer per base]]
 - [[en/thoughts/nobody-writes-to-the-shared-place|Nobody writes to the shared place]]
 - [[en/thoughts/data-mesh-for-knowledge|Data mesh for knowledge]]
+- [[en/thoughts/markdowndb|MarkdownDB: the same folder, a different road]]
 
 **Knowledge & Content**
 - [[en/thoughts/obsidian-and-wikilinks|Obsidian and note connections]]

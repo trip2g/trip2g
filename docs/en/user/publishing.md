@@ -26,7 +26,7 @@ free: true
 
 ### Property types
 
-Obsidian supports several data types. Using the correct type matters — for example, `telegram_publish_at` must be **Date & time**, not Date.
+Obsidian supports several data types. Using the correct type matters — for example, `telegram_publish_at` must be **Date & time**, not Date, and even then it needs the seconds added by hand (see below).
 
 | Type | Example | Description |
 |------|---------|-------------|
@@ -83,10 +83,10 @@ subgraphs: premium
 
 **telegram_publish_at** (Date & time)
 
-Schedules the note as a Telegram post. Select type **Date & time** — not plain Date — or the scheduler will not recognize the value.
+Schedules the note as a Telegram post. The value needs seconds: `2025-01-15T09:00:00`, or with an offset, `2025-01-15T09:00:00+03:00`. A value without seconds, or a date alone, is rejected with a note warning and nothing is scheduled. Obsidian's **Date & time** type writes the value without seconds, so add `:00` in source mode after picking it. The full list of accepted forms is in [[en/user/telegram#Schedule a post]].
 
 ```yaml
-telegram_publish_at: 2025-01-15T09:00
+telegram_publish_at: 2025-01-15T09:00:00
 ```
 
 **telegram_publish_tags** (List)

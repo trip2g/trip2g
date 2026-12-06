@@ -37,6 +37,32 @@ func TestNoteAssetURLPath_IsRelative(t *testing.T) {
 	require.NotContains(t, got, "://")
 }
 
+func TestParseNoteAssetURL(t *testing.T) {
+	tests := []struct {
+		name     string
+		rawURL   string
+		hash     string
+		fileName string
+		ok       bool
+	}{
+		{"absolute", "https://example.com/_system/assets/abc/pic.png", "abc", "pic.png", true},
+		{"relative", "/_system/assets/abc/pic.png", "abc", "pic.png", true},
+		{"escaped file name", model.NoteAssetURLPath("abc", "my pic.png"), "abc", "my pic.png", true},
+		{"other path", "https://example.com/img/pic.png", "", "", false},
+		{"no file name", "https://example.com/_system/assets/abc/", "", "", false},
+		{"nested file name", "https://example.com/_system/assets/abc/x/pic.png", "", "", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			hash, fileName, ok := model.ParseNoteAssetURL(tt.rawURL)
+			require.Equal(t, tt.ok, ok)
+			require.Equal(t, tt.hash, hash)
+			require.Equal(t, tt.fileName, fileName)
+		})
+	}
+}
+
 func TestAssetContentType(t *testing.T) {
 	tests := []struct {
 		fileName string

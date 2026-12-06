@@ -21,6 +21,7 @@ title: "Навигация"
 - [[ru/thoughts/one-writer-per-base|Один автор на базу]]
 - [[ru/thoughts/nobody-writes-to-the-shared-place|В общее место никто не пишет]]
 - [[ru/thoughts/data-mesh-for-knowledge|Data mesh для знаний]]
+- [[ru/thoughts/markdowndb|MarkdownDB: та же папка, другая дорога]]
 
 **Знания и контент**
 - [[ru/thoughts/obsidian-and-wikilinks|Obsidian и связи между заметками]]

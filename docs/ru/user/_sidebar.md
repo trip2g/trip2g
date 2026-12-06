@@ -95,6 +95,7 @@ title: "Навигация"
 - [[ru/user/Кастомные эмодзи|Кастомные эмодзи]]
 - [[ru/user/telegram_limits|Ограничения Telegram]]
 - [[ru/user/telegram-access|Доступ через группу]]
+- [[ru/user/telegram-api|Telegram через API]]
 - [[ru/user/monetization|Монетизация]]
 - [[ru/user/advanced|Платный доступ]]
 - [[ru/user/instaframes|Instagram-карусели]]

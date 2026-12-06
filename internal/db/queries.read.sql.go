@@ -6990,6 +6990,55 @@ func (q *Queries) ListTelegramPublishTagsByNoteID(ctx context.Context, notePathI
 	return items, nil
 }
 
+const listTelegramPublishedMessages = `-- name: ListTelegramPublishedMessages :many
+select c.telegram_id as telegram_chat_id
+     , m.message_id
+     , p.value as note_path
+  from telegram_publish_sent_messages m
+  join tg_bot_chats c on c.id = m.chat_id
+  join note_paths p on p.id = m.note_path_id
+ where p.hidden_at is null
+
+ union all
+
+select am.telegram_chat_id
+     , am.message_id
+     , p.value as note_path
+  from telegram_publish_sent_account_messages am
+  join note_paths p on p.id = am.note_path_id
+ where p.hidden_at is null
+`
+
+type ListTelegramPublishedMessagesRow struct {
+	TelegramChatID int64  `json:"telegram_chat_id"`
+	MessageID      int64  `json:"message_id"`
+	NotePath       string `json:"note_path"`
+}
+
+// Bot rows carry the Bot API chat ID (-100 prefix), account rows the bare channel ID.
+func (q *Queries) ListTelegramPublishedMessages(ctx context.Context) ([]ListTelegramPublishedMessagesRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTelegramPublishedMessages)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTelegramPublishedMessagesRow
+	for rows.Next() {
+		var i ListTelegramPublishedMessagesRow
+		if err := rows.Scan(&i.TelegramChatID, &i.MessageID, &i.NotePath); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listTgBotChatSubgraphAccesses = `-- name: ListTgBotChatSubgraphAccesses :many
 select tg_bot_chat_subgraph_accesses.chat_id, tg_bot_chat_subgraph_accesses.user_id, tg_bot_chat_subgraph_accesses.subgraph_id, tg_bot_chat_subgraph_accesses.created_at, tg_bot_chat_subgraph_accesses.joined_at, subgraphs.id, subgraphs.name, subgraphs.color, subgraphs.created_at, subgraphs.hidden, subgraphs.show_unsubgraph_notes_for_paid_users, subgraphs.require_signin, subgraphs.human_description, tg_bot_chats.id, tg_bot_chats.telegram_id, tg_bot_chats.chat_type, tg_bot_chats.chat_title, tg_bot_chats.added_at, tg_bot_chats.removed_at, tg_bot_chats.can_invite, tg_bot_chats.bot_id
   from tg_bot_chat_subgraph_accesses

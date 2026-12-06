@@ -1116,6 +1116,25 @@ select '' as chat_title
  where nv.id = ?
    and am.instant = 0;
 
+-- name: ListTelegramPublishedMessages :many
+-- Bot rows carry the Bot API chat ID (-100 prefix), account rows the bare channel ID.
+select c.telegram_id as telegram_chat_id
+     , m.message_id
+     , p.value as note_path
+  from telegram_publish_sent_messages m
+  join tg_bot_chats c on c.id = m.chat_id
+  join note_paths p on p.id = m.note_path_id
+ where p.hidden_at is null
+
+ union all
+
+select am.telegram_chat_id
+     , am.message_id
+     , p.value as note_path
+  from telegram_publish_sent_account_messages am
+  join note_paths p on p.id = am.note_path_id
+ where p.hidden_at is null;
+
 -- name: GetTelegramChatUsernameByChatID :one
 select *
   from telegram_chat_usernames
