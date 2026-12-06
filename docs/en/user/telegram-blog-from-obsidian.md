@@ -40,7 +40,7 @@ trip2g converts your note to Telegram's format for you, so you write ordinary Ma
      - My channel
    ```
 
-   `telegram_publish_at` needs the seconds, `:00` included: a value without them is rejected and the post is never queued. Obsidian's **Date & time** picker leaves the seconds out, so add them in source mode. `telegram_publish_tags` must be a **List**. The tag matches the channel you configured in the admin panel.
+   `telegram_publish_at` needs the seconds, `:00` included: a value without them is rejected and the post is never queued. Obsidian's **Date & time** picker writes them for you; check them only when you type the value by hand. `telegram_publish_tags` must be a **List**. The tag matches the channel you configured in the admin panel.
 4. Sync. The post enters the queue and goes out at the time you set.
 
 To publish immediately instead of scheduling, use an Instant Tag (see [[en/user/telegram|Telegram publishing]]). A separate test channel with an Instant Tag is the safest way to preview a post before it hits your main audience.
