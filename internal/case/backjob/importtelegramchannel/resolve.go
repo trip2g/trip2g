@@ -37,6 +37,7 @@ type Env interface {
 	PushNotes(ctx context.Context, input graphmodel.PushNotesInput) (graphmodel.PushNotesOrErrorPayload, error)
 	// UploadNoteAsset uploads an asset for a note.
 	UploadNoteAsset(ctx context.Context, input graphmodel.UploadNoteAssetInput) (graphmodel.UploadNoteAssetOrErrorPayload, error)
+	ListTelegramPublishedMessages(ctx context.Context) ([]db.ListTelegramPublishedMessagesRow, error)
 }
 
 type Result struct {
@@ -114,6 +115,145 @@ func sortGroupsByID(groups []*messageGroup) {
 	})
 }
 
+// existingNotes is what the vault already holds for the channel being imported.
+type existingNotes struct {
+	imported  map[string]*model.NoteView // model.FormatImportKey -> note imported earlier
+	published map[int]*model.NoteView    // message ID -> note trip2g published it from
+	byPath    map[string]*model.NoteView
+}
+
+// publishedNotesByMessageID keeps the published messages that belong to channelID
+// and whose source note still exists. Chat IDs are compared through
+// model.NormalizeTelegramChatID, so the bot form (-100…) and the bare channel ID match.
+func publishedNotesByMessageID(
+	rows []db.ListTelegramPublishedMessagesRow,
+	channelID int64,
+	notesByPath map[string]*model.NoteView,
+) map[int]*model.NoteView {
+	channel := model.NormalizeTelegramChatID(channelID)
+	result := make(map[int]*model.NoteView)
+	for _, row := range rows {
+		if model.NormalizeTelegramChatID(row.TelegramChatID) != channel {
+			continue
+		}
+		note, ok := notesByPath[row.NotePath]
+		if !ok {
+			continue
+		}
+		result[int(row.MessageID)] = note
+	}
+	return result
+}
+
+// publishedSource returns the note a group was published from.
+// Any message of a media group may be the one recorded at send time.
+func (e existingNotes) publishedSource(group *messageGroup) (*model.NoteView, bool) {
+	for _, m := range group.allMsgs {
+		note, ok := e.published[m.ID]
+		if ok {
+			return note, true
+		}
+	}
+	return nil, false
+}
+
+// planImport orders the groups, picks a filename for each one, decides which are skipped
+// and builds postMap (message ID -> wikilink target) for link resolution.
+// A group trip2g published from a note is always skipped and links point to that note.
+func planImport(
+	log logger.Logger,
+	groups []*messageGroup,
+	params model.ImportTelegramChannelParams,
+	existing existingNotes,
+) ([]messageInfo, map[string]string) {
+	// Partition: not-imported first, then already-imported or published (both newest to oldest)
+	var notImported, alreadyImported []*messageGroup
+	alreadyImportedSet := make(map[int]bool) // primaryMsg.ID -> true
+	for _, g := range groups {
+		key := model.FormatImportKey(params.ChannelID, g.primaryMsg.ID)
+		_, imported := existing.imported[key]
+		_, published := existing.publishedSource(g)
+		if imported || published {
+			alreadyImported = append(alreadyImported, g)
+			alreadyImportedSet[g.primaryMsg.ID] = true
+		} else {
+			notImported = append(notImported, g)
+		}
+	}
+	ordered := make([]*messageGroup, 0, len(notImported)+len(alreadyImported))
+	ordered = append(ordered, notImported...)
+	ordered = append(ordered, alreadyImported...)
+	log.Info("partitioned groups",
+		"notImported", len(notImported),
+		"alreadyImported", len(alreadyImported),
+		"published", len(existing.published),
+		"skipExists", params.SkipExists)
+
+	usedFilenames := make(map[string]bool)
+	postMap := make(map[string]string)
+	messageInfos := make([]messageInfo, len(ordered))
+
+	for i, group := range ordered {
+		msg := group.primaryMsg
+
+		source, published := existing.publishedSource(group)
+		if published {
+			target := strings.TrimSuffix(source.Path, ".md")
+			for _, m := range group.allMsgs {
+				postMap[strconv.Itoa(m.ID)] = target
+			}
+			messageInfos[i] = messageInfo{
+				group: group,
+				title: target,
+				skip:  true,
+			}
+			log.Debug("skipping message - published from a note", "path", source.Path, "msgID", msg.ID)
+			continue
+		}
+
+		// Convert and extract title from primary message
+		markdown := tgtd.Convert(msg)
+		title := extractTitle(markdown)
+		if title == "" {
+			title = fmt.Sprintf("message-%d", msg.ID)
+		}
+
+		// Generate unique filename
+		filename := generateFilename(title, msg.ID, usedFilenames)
+		usedFilenames[filename] = true
+
+		// Store in postMap for wikilink resolution (all message IDs in group point to same note)
+		titleWithoutExt := strings.TrimSuffix(filename, ".md")
+		for _, m := range group.allMsgs {
+			postMap[strconv.Itoa(m.ID)] = titleWithoutExt
+		}
+
+		// Skip if already imported and skipExists is enabled
+		shouldSkip := params.SkipExists && alreadyImportedSet[msg.ID]
+
+		// Check override protection: if note with this path exists, check if it allows override
+		if !shouldSkip {
+			notePath := fmt.Sprintf("%s/%s", params.BasePath, filename)
+			if existingNote, exists := existing.byPath[notePath]; exists {
+				if !existingNote.ExtractTelegramImportAllowOverride() {
+					// Note exists and doesn't allow override - skip to protect user content
+					shouldSkip = true
+					log.Debug("skipping note - override not allowed", "path", notePath, "msgID", msg.ID)
+				}
+			}
+		}
+
+		messageInfos[i] = messageInfo{
+			group:    group,
+			title:    titleWithoutExt,
+			filename: filename,
+			skip:     shouldSkip,
+		}
+	}
+
+	return messageInfos, postMap
+}
+
 //nolint:gocognit,gocyclo,cyclop,funlen // complex import logic with multiple processing stages
 func Resolve(ctx context.Context, env Env, params model.ImportTelegramChannelParams) error {
 	log := logger.WithPrefix(env.Logger(), "importtelegramchannel:")
@@ -146,7 +286,12 @@ func Resolve(ctx context.Context, env Env, params model.ImportTelegramChannelPar
 		notesByPath[note.Path] = note
 	}
 
-	log.Info("loaded existing notes", "count", len(importedNotes))
+	published, err := env.ListTelegramPublishedMessages(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to list published telegram messages: %w", err)
+	}
+
+	log.Info("loaded existing notes", "count", len(importedNotes), "published", len(published))
 
 	// PHASE 1: Fetch ALL messages (metadata only, no media download)
 	var allMessages []*tg.Message
@@ -193,70 +338,12 @@ func Resolve(ctx context.Context, env Env, params model.ImportTelegramChannelPar
 	// Sort groups by primary message ID (descending, newest first)
 	sortGroupsByID(groups)
 
-	// Partition: not-imported first, then already-imported (both newest to oldest)
-	var notImported, alreadyImported []*messageGroup
-	alreadyImportedSet := make(map[int]bool) // primaryMsg.ID -> true
-	for _, g := range groups {
-		key := model.FormatImportKey(params.ChannelID, g.primaryMsg.ID)
-		if _, exists := importedNotes[key]; exists {
-			alreadyImported = append(alreadyImported, g)
-			alreadyImportedSet[g.primaryMsg.ID] = true
-		} else {
-			notImported = append(notImported, g)
-		}
+	existing := existingNotes{
+		imported:  importedNotes,
+		published: publishedNotesByMessageID(published, params.ChannelID, notesByPath),
+		byPath:    notesByPath,
 	}
-	groups = make([]*messageGroup, 0, len(notImported)+len(alreadyImported))
-	groups = append(groups, notImported...)
-	groups = append(groups, alreadyImported...)
-	log.Info("partitioned groups", "notImported", len(notImported), "alreadyImported", len(alreadyImported), "skipExists", params.SkipExists)
-
-	// PHASE 2: Build complete postMap and messageInfos (newest first, not-imported before already-imported)
-	usedFilenames := make(map[string]bool)
-	postMap := make(map[string]string) // messageID -> title
-	messageInfos := make([]messageInfo, len(groups))
-
-	for i, group := range groups {
-		msg := group.primaryMsg
-
-		// Convert and extract title from primary message
-		markdown := tgtd.Convert(msg)
-		title := extractTitle(markdown)
-		if title == "" {
-			title = fmt.Sprintf("message-%d", msg.ID)
-		}
-
-		// Generate unique filename
-		filename := generateFilename(title, msg.ID, usedFilenames)
-		usedFilenames[filename] = true
-
-		// Store in postMap for wikilink resolution (all message IDs in group point to same note)
-		titleWithoutExt := strings.TrimSuffix(filename, ".md")
-		for _, m := range group.allMsgs {
-			postMap[strconv.Itoa(m.ID)] = titleWithoutExt
-		}
-
-		// Skip if already imported and skipExists is enabled
-		shouldSkip := params.SkipExists && alreadyImportedSet[msg.ID]
-
-		// Check override protection: if note with this path exists, check if it allows override
-		if !shouldSkip {
-			notePath := fmt.Sprintf("%s/%s", params.BasePath, filename)
-			if existingNote, exists := notesByPath[notePath]; exists {
-				if !existingNote.ExtractTelegramImportAllowOverride() {
-					// Note exists and doesn't allow override - skip to protect user content
-					shouldSkip = true
-					log.Debug("skipping note - override not allowed", "path", notePath, "msgID", msg.ID)
-				}
-			}
-		}
-
-		messageInfos[i] = messageInfo{
-			group:    group,
-			title:    titleWithoutExt,
-			filename: filename,
-			skip:     shouldSkip,
-		}
-	}
+	messageInfos, postMap := planImport(log, groups, params, existing)
 
 	log.Info("phase 2 complete", "postMapSize", len(postMap), "toProcess", len(groups))
 
