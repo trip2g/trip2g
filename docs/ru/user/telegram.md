@@ -50,7 +50,7 @@ trip2g принимает ровно две формы:
 | `YYYY-MM-DDTHH:MM:SS` | `2025-01-15T09:00:00` | настройка сайта **Timezone**, без неё UTC |
 | RFC 3339 со смещением | `2025-01-15T09:00:00+03:00`, `2025-01-15T09:00:00Z` | смещение из значения |
 
-Кавычки вокруг значения ничего не меняют. Всё остальное отклоняется: без секунд (`2025-01-15T09:00`), с пробелом вместо `T` (`2025-01-15 09:00`), одна дата (`2025-01-15`). Отклонённое значение ничего не планирует: у заметки появляется предупреждение в **Админка → Note Warnings**, а в очереди поста нет.
+Кавычки вокруг значения ничего не меняют. Всё остальное отклоняется: без секунд (`2025-01-15T09:00`), с пробелом вместо `T` (`2025-01-15 09:00`), одна дата (`2025-01-15`). Отклонённое значение ничего не планирует. Синхронизация печатает для него `WARNING`, у заметки появляется предупреждение в **Админка → Note Warnings**, но CLI завершается с кодом 0 — скрипт идёт дальше, а поста в очереди нет. Чтобы синхронизация падала, см. [[ru/user/telegram#Ловить ошибки при синхронизации]].
 
 Свойство типа **Date & time** в Obsidian записывает значение без секунд — то есть в отклоняемой форме. После выбора даты переключитесь в режим исходного кода и допишите `:00` в конце, или сделайте свойство типом **Text** и введите значение целиком.
 
@@ -98,3 +98,112 @@ trip2g принимает ровно две формы:
 2. Откройте пост и нажмите **Отправить сейчас**. Пост уйдёт во все каналы, привязанные к его тегам. Каналы, где пост уже есть, пропускаются, так что дублей не будет.
 
 Неудачный мгновенный предпросмотр тоже заполняет **Последнюю ошибку** и задерживает пост по расписанию. Если публиковать ещё рано, устраните причину и синхронизируйте заметку с каким-нибудь изменением: предпросмотр отправится снова, и после успешной отправки ошибка очистится.
+
+### Ловить ошибки при синхронизации
+
+Значение, которое trip2g не может использовать, синхронизацию не останавливает. `telegram_publish_at` без секунд или заметка только с одним из двух свойств дают `WARNING` в выводе синхронизации («failed to parse telegram_publish_at…», «incomplete telegram publish metadata…»), но CLI всё равно завершается с кодом 0. Скрипт или ИИ-агент, который смотрит на код выхода, идёт дальше, а пост так и не выходит.
+
+[[ru/user/validators|Валидаторы]] превращают такие ошибки в ошибки: `CRITICAL` в выводе и код выхода 1. Хватит двух заметок и одного патча на папку.
+
+`validators/telegram_post.md` проверяет, что оба свойства на месте, что в дате есть секунды (со смещением или без) и что каждый тег есть в списке тегов, привязанных к каналам. Поправьте `tags` под свои:
+
+````
+A Telegram post has both publish properties, a date with seconds,
+and only tags that are mapped to a channel.
+
+```jsonnet
+local tags = ['news', 'announcements'];
+local re = std.native('regexMatch');
+local hasAt = std.objectHas(meta, 'telegram_publish_at');
+local hasTags = std.objectHas(meta, 'telegram_publish_tags');
+local at = std.get(meta, 'telegram_publish_at', null);
+local t = std.get(meta, 'telegram_publish_tags', null);
+local plain = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$';
+local offset = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}'
+  + '(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$';
+local okAt = std.isString(at) && (re(plain, at) || re(offset, at));
+local err(msg) = {level: 'error', msg: msg};
+
+(
+  if hasAt && !hasTags
+  then [err('telegram_publish_at without telegram_publish_tags: '
+            + 'the post will not be sent')]
+  else []
+) + (
+  if hasTags && !hasAt
+  then [err('telegram_publish_tags without telegram_publish_at: '
+            + 'the post will not be sent')]
+  else []
+) + (
+  if hasAt && !okAt
+  then [err('telegram_publish_at needs seconds, '
+            + 'e.g. 2026-12-08T10:00:00')]
+  else []
+) + (
+  if hasTags && std.isArray(t)
+  then [err('unknown tag ' + std.toString(x))
+        for x in t if !std.member(tags, x)]
+  else []
+)
+```
+````
+
+`validators/telegram_import.md` охраняет папку [[ru/user/Импорт из Telegram|импортированных]] постов. У импортированной заметки дата в прошлом, поэтому `telegram_publish_tags` отправили бы её в канал второй раз:
+
+````
+An imported post must not get publish tags: its date is in the past,
+so it would be posted to the channel a second time.
+
+```jsonnet
+if std.objectHas(meta, 'telegram_publish_tags')
+then [{
+  level: 'error',
+  msg: 'imported post with telegram_publish_tags: '
+    + 'it would be posted again',
+}]
+else []
+```
+````
+
+Подключите каждый к своей папке [[ru/user/frontmatter_patches|frontmatter-патчем]], так же как в [[ru/user/validators]]. Ваши посты в `posts/`:
+
+````
+---
+type: frontmatter-patch
+include: ["posts/**"]
+---
+
+Every note in posts/ is checked as a Telegram post.
+
+```jsonnet
+local own = std.get(meta, 'validate', []);
+local list = if std.isString(own) then [own] else own;
+{ validate: list + ['[[telegram_post]]'] }
+```
+````
+
+Импортированный архив в `channel/`:
+
+````
+---
+type: frontmatter-patch
+include: ["channel/**"]
+---
+
+The imported channel archive must never be published again.
+
+```jsonnet
+local own = std.get(meta, 'validate', []);
+local list = if std.isString(own) then [own] else own;
+{ validate: list + ['[[telegram_import]]'] }
+```
+````
+
+Теперь пост с `telegram_publish_at: 2026-12-08T10:00` валит синхронизацию:
+
+```
+posts/launch.md
+  [CRITICAL] validate validators/telegram_post.md: telegram_publish_at needs seconds, e.g. 2026-12-08T10:00:00
+```
+
+Заметка всё равно сохраняется; ошибка нужна, чтобы скрипт остановился и исправил её. `trip2g lint` прогоняет те же проверки локально, см. [[ru/user/lint]].

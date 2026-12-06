@@ -82,7 +82,7 @@ trip2g accepts exactly two forms:
 | `YYYY-MM-DDTHH:MM:SS` | `2025-01-15T09:00:00` | the site's **Timezone** setting, UTC if unset |
 | RFC 3339, with an offset | `2025-01-15T09:00:00+03:00`, `2025-01-15T09:00:00Z` | the offset in the value |
 
-Quotes around the value make no difference. Anything else is rejected: without seconds (`2025-01-15T09:00`), with a space instead of `T` (`2025-01-15 09:00`), or a date alone (`2025-01-15`). A rejected value does not schedule anything: the note gets a warning in **Admin → Note Warnings**, and no post appears in the queue.
+Quotes around the value make no difference. Anything else is rejected: without seconds (`2025-01-15T09:00`), with a space instead of `T` (`2025-01-15 09:00`), or a date alone (`2025-01-15`). A rejected value does not schedule anything. The sync prints a `WARNING` for it and the note gets a warning in **Admin → Note Warnings**, but the sync CLI still exits with code 0, so a script carries on while no post appears in the queue. To make it fail instead, see [[en/user/telegram#Catch mistakes at sync]].
 
 Obsidian's **Date & time** property writes the value without seconds, which is one of the rejected forms. After picking the date, switch to source mode and add `:00` at the end, or make the property **Text** and type the full value.
 
@@ -141,6 +141,115 @@ While **Last Error** is set, the scheduler skips the post. Syncing the note agai
 2. Open the post and click **Send Now**. It sends to every channel the post's tags map to. A channel that already has the post is skipped, so nothing is sent twice.
 
 A failed instant preview sets **Last Error** too, and holds back the scheduled post. If you do not want to publish yet, fix the cause and sync the note with a change: the preview is sent again, and when it succeeds **Last Error** is cleared.
+
+### Catch mistakes at sync
+
+A value trip2g cannot use does not stop the sync. A `telegram_publish_at` without seconds, or a note with only one of the two properties, prints a `WARNING` in the sync output ("failed to parse telegram_publish_at…", "incomplete telegram publish metadata…"), but the sync CLI still exits with code 0. A script or an AI agent that checks the exit code carries on, and the post never goes out.
+
+[[en/user/validators|Validators]] turn these mistakes into errors: `CRITICAL` in the output and exit code 1. Two notes and one patch per folder are enough.
+
+`validators/telegram_post.md` checks that both properties are present, that the date has seconds (with or without an offset), and that every tag is in the list of tags you have mapped to channels. Edit `tags` to match yours:
+
+````
+A Telegram post has both publish properties, a date with seconds,
+and only tags that are mapped to a channel.
+
+```jsonnet
+local tags = ['news', 'announcements'];
+local re = std.native('regexMatch');
+local hasAt = std.objectHas(meta, 'telegram_publish_at');
+local hasTags = std.objectHas(meta, 'telegram_publish_tags');
+local at = std.get(meta, 'telegram_publish_at', null);
+local t = std.get(meta, 'telegram_publish_tags', null);
+local plain = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$';
+local offset = '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}'
+  + '(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$';
+local okAt = std.isString(at) && (re(plain, at) || re(offset, at));
+local err(msg) = {level: 'error', msg: msg};
+
+(
+  if hasAt && !hasTags
+  then [err('telegram_publish_at without telegram_publish_tags: '
+            + 'the post will not be sent')]
+  else []
+) + (
+  if hasTags && !hasAt
+  then [err('telegram_publish_tags without telegram_publish_at: '
+            + 'the post will not be sent')]
+  else []
+) + (
+  if hasAt && !okAt
+  then [err('telegram_publish_at needs seconds, '
+            + 'e.g. 2026-12-08T10:00:00')]
+  else []
+) + (
+  if hasTags && std.isArray(t)
+  then [err('unknown tag ' + std.toString(x))
+        for x in t if !std.member(tags, x)]
+  else []
+)
+```
+````
+
+`validators/telegram_import.md` guards a folder of [[en/user/telegram-import|imported]] posts. An imported note has a date in the past, so giving it `telegram_publish_tags` would post it to the channel a second time:
+
+````
+An imported post must not get publish tags: its date is in the past,
+so it would be posted to the channel a second time.
+
+```jsonnet
+if std.objectHas(meta, 'telegram_publish_tags')
+then [{
+  level: 'error',
+  msg: 'imported post with telegram_publish_tags: '
+    + 'it would be posted again',
+}]
+else []
+```
+````
+
+Attach each to its folder with a [[en/user/frontmatter-patches|frontmatter patch]], the same way as in [[en/user/validators#One validator, many notes]]. Your posts in `posts/`:
+
+````
+---
+type: frontmatter-patch
+include: ["posts/**"]
+---
+
+Every note in posts/ is checked as a Telegram post.
+
+```jsonnet
+local own = std.get(meta, 'validate', []);
+local list = if std.isString(own) then [own] else own;
+{ validate: list + ['[[telegram_post]]'] }
+```
+````
+
+The imported archive in `channel/`:
+
+````
+---
+type: frontmatter-patch
+include: ["channel/**"]
+---
+
+The imported channel archive must never be published again.
+
+```jsonnet
+local own = std.get(meta, 'validate', []);
+local list = if std.isString(own) then [own] else own;
+{ validate: list + ['[[telegram_import]]'] }
+```
+````
+
+A post with `telegram_publish_at: 2026-12-08T10:00` now fails the sync:
+
+```
+posts/launch.md
+  [CRITICAL] validate validators/telegram_post.md: telegram_publish_at needs seconds, e.g. 2026-12-08T10:00:00
+```
+
+The note is still saved; the error is there so the script stops and fixes it. `trip2g lint` runs the same checks locally, see [[en/user/lint]].
 
 ### Editing published posts
 

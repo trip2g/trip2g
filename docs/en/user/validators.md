@@ -340,7 +340,7 @@ They need a different kind of validator: one that sees all notes and the current
 - **SEO and accessibility.** A single `#` heading, no skipped levels (`##` followed by `####`), alt text on images, a description under 160 characters.
 - **House style.** Banned words, link text like "click here", sentences that run too long. A paragraph's text is in the `text` field of `paragraph` elements. Text inside table cells is not in `nodes`.
 - **Course structure.** Every lesson has a video and a `## Quiz` section.
-- **Telegram posts.** The text fits the limit, and there is no more than one image.
+- **Telegram posts.** The text fits the limit, and there is no more than one image. A ready recipe for the publish properties — date format, both properties present, known tags, no republishing an imported archive — is in [[en/user/telegram#Catch mistakes at sync]].
 
 ### Limits
 
