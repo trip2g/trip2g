@@ -486,3 +486,73 @@ func TestLabelURL(t *testing.T) {
 		require.Equal(t, tt.want, labelURL(tt.raw), tt.raw)
 	}
 }
+
+func TestUpdater_NoteWarnings(t *testing.T) {
+	reg := prometheus.NewRegistry()
+
+	notes := []*model.NoteView{
+		{Warnings: []model.NoteWarning{
+			{Level: model.NoteWarningCritical, Validator: "rules/a.md"},
+			{Level: model.NoteWarningCritical, Validator: "rules/a.md"},
+			{Level: model.NoteWarningWarning, Validator: "rules/b.md"},
+			{Level: model.NoteWarningWarning},
+		}},
+		{Warnings: []model.NoteWarning{
+			{Level: model.NoteWarningCritical, Validator: model.ValidatorUnresolved},
+		}},
+		{Warnings: []model.NoteWarning{
+			{Level: model.NoteWarningInfo},
+			{Level: model.NoteWarningInfo},
+		}},
+		{},
+	}
+
+	calls := 0
+	env := emptyEnv()
+	env.LatestNoteViewsFunc = func() *model.NoteViews {
+		calls++
+		if calls == 1 {
+			return &model.NoteViews{List: notes}
+		}
+		return &model.NoteViews{List: notes[1:]}
+	}
+
+	u := NewUpdater(env, 0, reg)
+	u.updateMetrics(context.Background())
+
+	critical := findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "critical"})
+	require.InDelta(t, 2, critical.GetGauge().GetValue(), 1e-9)
+
+	warning := findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "warning"})
+	require.InDelta(t, 1, warning.GetGauge().GetValue(), 1e-9)
+
+	info := findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "info"})
+	require.InDelta(t, 1, info.GetGauge().GetValue(), 1e-9, "notes, not messages")
+
+	bWarning := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{labelValidator: "rules/b.md", labelLevel: "warning"})
+	require.InDelta(t, 1, bWarning.GetGauge().GetValue(), 1e-9)
+
+	msgs := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{labelValidator: "rules/a.md", labelLevel: "critical"})
+	require.InDelta(t, 2, msgs.GetGauge().GetValue(), 1e-9)
+
+	unresolved := findMetric(t, reg, "trip2g_note_validator_messages", map[string]string{labelValidator: model.ValidatorUnresolved, labelLevel: "critical"})
+	require.InDelta(t, 1, unresolved.GetGauge().GetValue(), 1e-9)
+
+	u.updateMetrics(context.Background())
+
+	critical = findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "critical"})
+	require.InDelta(t, 1, critical.GetGauge().GetValue(), 1e-9)
+	warning = findMetric(t, reg, "trip2g_note_warnings", map[string]string{labelLevel: "warning"})
+	require.InDelta(t, 0, warning.GetGauge().GetValue(), 1e-9)
+
+	families, err := reg.Gather()
+	require.NoError(t, err)
+	for _, mf := range families {
+		switch mf.GetName() {
+		case "trip2g_note_warnings":
+			require.Len(t, mf.GetMetric(), 3, "every level keeps its series")
+		case "trip2g_note_validator_messages":
+			require.Len(t, mf.GetMetric(), 1, "validators of the replaced load are deleted")
+		}
+	}
+}

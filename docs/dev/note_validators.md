@@ -65,6 +65,19 @@ The live loader skips validation: nothing reads its warnings. So does the single
 
 Code: `internal/mdloader/validate.go`.
 
+## Metrics
+
+The metrics updater (`internal/metrics/updater.go`) reads the latest loader's notes on each tick and sets two gauges from the warnings of its most recent load. A level or validator that no longer has warnings loses its series, so alerts see the current state, not a running total.
+
+| Metric | Labels | Value |
+|---|---|---|
+| `trip2g_note_warnings` | `level` = `info`, `warning`, `critical` | Notes with at least one warning of that level (a note counts once per level, however many warnings it has). Counts every warning source, not only validators. All three series always exist, 0 when empty. |
+| `trip2g_note_validator_messages` | `validator`, `level` | Messages the validator note returns, summed over all notes that list it. Also counts the validator's own failures (not markdown, parse or evaluation errors) under its path. |
+
+`NoteWarning.Validator` carries the validator note's path, so the metric needs no message parsing. A validator note that is not markdown, fails to parse or fails to evaluate is reported under its own path. A broken `validate` value, a target that is not found or a note whose frontmatter can't be encoded names no validator and uses `validator="<unresolved>"` (`model.ValidatorUnresolved`). Cardinality is bounded by the number of validator notes in the vault. Warnings from other sources have an empty `Validator` and appear only in `trip2g_note_warnings`.
+
+Example alert: `sum by (validator) (trip2g_note_validator_messages{level="critical"}) > 0`.
+
 ## Demo vault
 
 `internal/mdloader/testdata/validate/` (8 validators in `validators/`, valid and invalid notes in `notes/`). It sits outside `docs/` on purpose: CI runs `trip2g lint docs`, and the deliberately invalid notes would fail it. `TestValidateDemoVault` pins the expected messages for each note.

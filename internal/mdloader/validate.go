@@ -64,7 +64,7 @@ func (ldr *loader) validateNotes() {
 
 		targets, err := validateTargets(raw)
 		if err != nil {
-			note.AddWarning(model.NoteWarningCritical, "validate: %s", err)
+			note.AddValidatorWarning(model.ValidatorUnresolved, model.NoteWarningCritical, "validate: %s", err)
 			continue
 		}
 
@@ -97,7 +97,7 @@ func (ldr *loader) resolveValidators(note *model.NoteView, targets []string) []*
 		name = strings.TrimSuffix(name, ".md")
 		validator := ldr.nvs.ResolveWikilinkTarget(note, name)
 		if validator == nil {
-			note.AddWarning(model.NoteWarningCritical, "validate: target not found: %s", target)
+			note.AddValidatorWarning(model.ValidatorUnresolved, model.NoteWarningCritical, "validate: target not found: %s", target)
 			continue
 		}
 		if seen[validator] {
@@ -107,7 +107,7 @@ func (ldr *loader) resolveValidators(note *model.NoteView, targets []string) []*
 
 		// Canvas, base and excalidraw files resolve like notes but have no AST.
 		if validator.Ast() == nil {
-			note.AddWarning(model.NoteWarningCritical, "validate: %s is not a markdown note", validator.Path)
+			note.AddValidatorWarning(validator.Path, model.NoteWarningCritical, "validate: %s is not a markdown note", validator.Path)
 			continue
 		}
 
@@ -128,7 +128,7 @@ type validateRun struct {
 func (r *validateRun) validate(note *model.NoteView, validators []*model.NoteView) {
 	metaJSON, err := json.Marshal(yamlutil.Normalize(note.RawMeta))
 	if err != nil {
-		note.AddWarning(model.NoteWarningCritical, "validate: %s", err)
+		note.AddValidatorWarning(model.ValidatorUnresolved, model.NoteWarningCritical, "validate: %s", err)
 		return
 	}
 
@@ -146,7 +146,7 @@ func (r *validateRun) validate(note *model.NoteView, validators []*model.NoteVie
 		}
 
 		if r.blockErrs[validator] != nil {
-			note.AddWarning(model.NoteWarningCritical, "validate %s: %s", validator.Path, r.blockErrs[validator])
+			note.AddValidatorWarning(validator.Path, model.NoteWarningCritical, "validate %s: %s", validator.Path, r.blockErrs[validator])
 			continue
 		}
 
@@ -160,7 +160,7 @@ func (r *validateRun) validate(note *model.NoteView, validators []*model.NoteVie
 // and nodes for the note.
 func runValidator(vm *jsonneteval.VM, note *model.NoteView, validatorPath, src string) {
 	fail := func(err error) {
-		note.AddWarning(model.NoteWarningCritical, "validate %s: %s", validatorPath, err)
+		note.AddValidatorWarning(validatorPath, model.NoteWarningCritical, "validate %s: %s", validatorPath, err)
 	}
 
 	out, err := vm.EvaluateAnonymousSnippet(validatorPath, validatePrelude+src)
@@ -200,9 +200,9 @@ func runValidator(vm *jsonneteval.VM, note *model.NoteView, validatorPath, src s
 		}
 
 		if m.Line > 0 {
-			note.AddWarning(level, "validate %s: line %d: %s", validatorPath, m.Line, m.Msg)
+			note.AddValidatorWarning(validatorPath, level, "validate %s: line %d: %s", validatorPath, m.Line, m.Msg)
 		} else {
-			note.AddWarning(level, "validate %s: %s", validatorPath, m.Msg)
+			note.AddValidatorWarning(validatorPath, level, "validate %s: %s", validatorPath, m.Msg)
 		}
 	}
 }

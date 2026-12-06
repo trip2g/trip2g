@@ -11,6 +11,7 @@ import (
 	"trip2g/internal/case/system/federationtopology"
 	"trip2g/internal/db"
 	"trip2g/internal/logger"
+	"trip2g/internal/model"
 )
 
 //go:generate go tool github.com/matryer/moq -out test.go -pkg metrics . Env
@@ -42,6 +43,8 @@ type Updater struct {
 	fedKeys          *prometheus.GaugeVec
 	fedKeySubgraphs  *prometheus.GaugeVec
 	fedPeers         *prometheus.GaugeVec
+	noteWarnings     *prometheus.GaugeVec
+	validatorMsgs    *prometheus.GaugeVec
 	interval         time.Duration
 
 	lastQueueDepth      labelPairs
@@ -50,6 +53,7 @@ type Updater struct {
 	lastFedKeys         labelTriples
 	lastFedKeySubgraphs labelPairs
 	lastFedPeers        labelPairs
+	lastValidatorMsgs   labelPairs
 }
 
 // labelPairs and labelTriples hold the values of a two- and a three-label
@@ -139,6 +143,18 @@ func NewUpdater(env Env, interval time.Duration, reg prometheus.Registerer) *Upd
 	}, []string{"peer", "kb_url"})
 	reg.MustRegister(fedPeers)
 
+	noteWarnings := prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "trip2g_note_warnings",
+		Help: "Number of notes with at least one warning of each level (info, warning, critical) in the latest load",
+	}, []string{labelLevel})
+	reg.MustRegister(noteWarnings)
+
+	validatorMsgs := prometheus.NewGaugeVec(prometheus.GaugeOpts{
+		Name: "trip2g_note_validator_messages",
+		Help: "Number of messages each validator note returns in the latest load, by level. Problems with a validate value or target that names no validator use validator=\"" + model.ValidatorUnresolved + "\"",
+	}, []string{labelValidator, labelLevel})
+	reg.MustRegister(validatorMsgs)
+
 	return &Updater{
 		env:              env,
 		allNotePaths:     allNotePaths,
@@ -153,6 +169,8 @@ func NewUpdater(env Env, interval time.Duration, reg prometheus.Registerer) *Upd
 		fedKeys:          fedKeys,
 		fedKeySubgraphs:  fedKeySubgraphs,
 		fedPeers:         fedPeers,
+		noteWarnings:     noteWarnings,
+		validatorMsgs:    validatorMsgs,
 		interval:         interval,
 	}
 }
@@ -221,11 +239,52 @@ func (u *Updater) updateMetrics(ctx context.Context) {
 		u.lastQueueDepth = replaceGauges(u.queueDepth, u.lastQueueDepth, depth, pair)
 	}
 
+	u.updateNoteWarningMetrics()
 	u.updateFederationMetrics(ctx)
+}
+
+// updateNoteWarningMetrics counts the warnings of the latest loader's most
+// recent load. Every level always has a series (0 when no note has one);
+// validators with nothing to report drop out, so their series are deleted
+// rather than left stale.
+func (u *Updater) updateNoteWarningMetrics() {
+	nvs := u.env.LatestNoteViews()
+	if nvs == nil {
+		return
+	}
+
+	perLevel := map[string]float64{
+		model.NoteWarningInfo.String():     0,
+		model.NoteWarningWarning.String():  0,
+		model.NoteWarningCritical.String(): 0,
+	}
+	perValidator := labelPairs{}
+	for _, note := range nvs.List {
+		seen := map[model.NoteWarningLevel]bool{}
+		for _, w := range note.Warnings {
+			if !seen[w.Level] {
+				seen[w.Level] = true
+				perLevel[w.Level.String()]++
+			}
+			if w.Validator != "" {
+				perValidator[[2]string{w.Validator, w.Level.String()}]++
+			}
+		}
+	}
+
+	for level, n := range perLevel {
+		u.noteWarnings.WithLabelValues(level).Set(n)
+	}
+	u.lastValidatorMsgs = replaceGauges(u.validatorMsgs, u.lastValidatorMsgs, perValidator, pair)
 }
 
 // Federation key directions: an inbound key lets a peer read this base, an
 // outbound key lets this base read a peer (it carries the peer's kb_url).
+const (
+	labelLevel     = "level"
+	labelValidator = "validator"
+)
+
 const (
 	directionInbound  = "inbound"
 	directionOutbound = "outbound"

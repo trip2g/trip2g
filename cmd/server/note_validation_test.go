@@ -34,7 +34,7 @@ func TestNoteLoaders_OnlyLatestValidates(t *testing.T) {
 	require.NoError(t, a.latestNoteLoader.Load(ctx, options))
 	require.NoError(t, a.liveNoteLoader.Load(ctx, options))
 
-	expected := []model.NoteWarning{{Level: model.NoteWarningCritical, Message: "validate rules.md: ran"}}
+	expected := []model.NoteWarning{{Level: model.NoteWarningCritical, Message: "validate rules.md: ran", Validator: "rules.md"}}
 	require.Equal(t, expected, a.latestNoteLoader.NoteByPath("/note").Warnings)
 
 	live := a.liveNoteLoader.NoteByPath("/note")
