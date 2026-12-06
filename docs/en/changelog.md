@@ -8,6 +8,14 @@ Older tags (`v0.2.0` and below) live in git history only.
 
 ---
 
+## v0.15.0 (2026-12-06)
+
+### Metrics show how many notes have warnings and which validators fail
+
+- **What.** Two Prometheus gauges: `trip2g_note_warnings{level}` counts notes with at least one warning of each level (`info`, `warning`, `critical`; all three always present, 0 when empty), and `trip2g_note_validator_messages{validator,level}` counts the messages each validator note currently returns. Problems with a `validate` value that name no validator are counted under `validator="<unresolved>"`.
+- **Why.** Validator results and other note warnings were visible only in the admin Note Warnings list, the push result and `trip2g lint`. Nothing could alert when a validator started failing across many notes.
+- **How to use.** Scrape `/metrics` as before. Example alert: `sum by (validator) (trip2g_note_validator_messages{level="critical"}) > 0`. Details in [[dev/note_validators#Metrics|Note validators — Metrics]].
+
 ## v0.14.1 (2026-12-03)
 
 ### A guest's 404 offers the site's sign-in
