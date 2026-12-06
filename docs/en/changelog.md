@@ -8,6 +8,31 @@ Older tags (`v0.2.0` and below) live in git history only.
 
 ---
 
+## v0.15.0 (2026-12-06)
+
+### Images and videos in Telegram posts are uploaded as files
+
+- **What.** Posts published to Telegram, through a bot or a user account, now upload their images and videos as files. trip2g reads the bytes from its own asset storage instead of passing Telegram a link or downloading the asset over HTTP. Editing an account post's photo goes the same way.
+- **Why.** Telegram had to fetch the asset URL itself, and the account path downloaded it anonymously. Assets of notes that are not public answer 401 to an anonymous request, so a post with an image failed with "failed to get HTTP URL content", and an instance Telegram cannot reach failed the same way.
+- **How to use.** Nothing to change. A post that failed this way before the upgrade can be sent again with Send Now.
+
+### Importing a channel skips posts trip2g published from notes
+
+- **What.** `importTelegramAccountChannel` treats a channel post as already present when trip2g itself published it from a note, by bot or by account. It is skipped whatever `skipExists` says, and links to it in imported posts point at the source note.
+- **Why.** Publishing from a note records the sent message only in the database, so a later import brought every published post back as a duplicate note.
+- **How to use.** Nothing to change. To re-import such a post, delete its source note first.
+
+### Telegram publishing docs
+
+- **What.** The Telegram pages now cover the accepted `telegram_publish_at` forms (with seconds, or RFC 3339), when publish tags appear, why a bot does not see a channel it was already in, what a failed post's status means and how to retry it, the import's fields, the order of API calls for setting up a channel without the UI, and a validator recipe that turns publishing mistakes into sync errors.
+- **Why.** Each of these had to be learned from the code.
+
+### Metrics show how many notes have warnings and which validators fail
+
+- **What.** Two Prometheus gauges: `trip2g_note_warnings{level}` counts notes with at least one warning of each level (`info`, `warning`, `critical`; all three always present, 0 when empty), and `trip2g_note_validator_messages{validator,level}` counts the messages each validator note currently returns. Problems with a `validate` value that name no validator are counted under `validator="<unresolved>"`.
+- **Why.** Validator results and other note warnings were visible only in the admin Note Warnings list, the push result and `trip2g lint`. Nothing could alert when a validator started failing across many notes.
+- **How to use.** Scrape `/metrics` as before. Example alert: `sum by (validator) (trip2g_note_validator_messages{level="critical"}) > 0`. Details in [[dev/note_validators#Metrics|Note validators — Metrics]].
+
 ## v0.14.1 (2026-12-03)
 
 ### A guest's 404 offers the site's sign-in
