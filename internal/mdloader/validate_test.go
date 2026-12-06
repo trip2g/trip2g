@@ -75,9 +75,9 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: line 5: h1 One"},
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: line 9: h2 Two"},
-				{Level: model.NoteWarningWarning, Message: "validate rules.md: title Hello at note.md"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: line 5: h1 One", Validator: "rules.md"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: line 9: h2 Two", Validator: "rules.md"},
+				{Level: model.NoteWarningWarning, Message: "validate rules.md: title Hello at note.md", Validator: "rules.md"},
 			},
 		},
 		{
@@ -89,8 +89,8 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate lint/a.md: from a"},
-				{Level: model.NoteWarningWarning, Message: "validate lint/b.md: from b"},
+				{Level: model.NoteWarningCritical, Message: "validate lint/a.md: from a", Validator: "lint/a.md"},
+				{Level: model.NoteWarningWarning, Message: "validate lint/b.md: from b", Validator: "lint/b.md"},
 			},
 		},
 		{
@@ -101,8 +101,8 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: one"},
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: two"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: one", Validator: "rules.md"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: two", Validator: "rules.md"},
 			},
 		},
 		{
@@ -121,7 +121,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate: target not found: [[nope]]"},
+				{Level: model.NoteWarningCritical, Message: "validate: target not found: [[nope]]", Validator: model.ValidatorUnresolved},
 			},
 		},
 		{
@@ -132,7 +132,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: no jsonnet code blocks found"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: no jsonnet code blocks found", Validator: "rules.md"},
 			},
 		},
 		{
@@ -143,7 +143,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: RUNTIME ERROR: boom"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: RUNTIME ERROR: boom", Validator: "rules.md"},
 			},
 		},
 		{
@@ -154,7 +154,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: result must be an array of {level, msg, line?}"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: result must be an array of {level, msg, line?}", Validator: "rules.md"},
 			},
 		},
 		{
@@ -165,7 +165,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: unknown level \"fatal\" (want error or warning)"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: unknown level \"fatal\" (want error or warning)", Validator: "rules.md"},
 			},
 		},
 		{
@@ -176,7 +176,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate: board.canvas is not a markdown note"},
+				{Level: model.NoteWarningCritical, Message: "validate: board.canvas is not a markdown note", Validator: "board.canvas"},
 			},
 		},
 		{
@@ -187,7 +187,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran", Validator: "rules.md"},
 			},
 		},
 		{
@@ -198,7 +198,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran", Validator: "rules.md"},
 			},
 		},
 		{
@@ -208,7 +208,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate: expected a note or a list of notes, got 42"},
+				{Level: model.NoteWarningCritical, Message: "validate: expected a note or a list of notes, got 42", Validator: model.ValidatorUnresolved},
 			},
 		},
 		{
@@ -254,7 +254,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate: expected a note or a list of notes, got []"},
+				{Level: model.NoteWarningCritical, Message: "validate: expected a note or a list of notes, got []", Validator: model.ValidatorUnresolved},
 			},
 		},
 		{
@@ -265,7 +265,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran", Validator: "rules.md"},
 			},
 		},
 		{
@@ -276,7 +276,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: result must be an array of {level, msg, line?}"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: result must be an array of {level, msg, line?}", Validator: "rules.md"},
 			},
 		},
 		{
@@ -287,7 +287,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: message without msg"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: message without msg", Validator: "rules.md"},
 			},
 		},
 		{
@@ -300,7 +300,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "blog/post.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran", Validator: "rules.md"},
 			},
 		},
 		{
@@ -321,9 +321,9 @@ func TestValidate(t *testing.T) {
 			},
 			path: "blog/post.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate own.md: own"},
-				{Level: model.NoteWarningCritical, Message: "validate folder.md: folder"},
-				{Level: model.NoteWarningCritical, Message: "validate vault.md: vault"},
+				{Level: model.NoteWarningCritical, Message: "validate own.md: own", Validator: "own.md"},
+				{Level: model.NoteWarningCritical, Message: "validate folder.md: folder", Validator: "folder.md"},
+				{Level: model.NoteWarningCritical, Message: "validate vault.md: vault", Validator: "vault.md"},
 			},
 		},
 		{
@@ -334,7 +334,7 @@ func TestValidate(t *testing.T) {
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: ran", Validator: "rules.md"},
 			},
 		},
 		{
@@ -348,7 +348,7 @@ local re = std.native('regexMatch');
 			},
 			path: "b_bad.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: bad date"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: bad date", Validator: "rules.md"},
 			},
 		},
 		{
@@ -361,7 +361,7 @@ local re = std.native('regexMatch');
 			},
 			path: "note.md",
 			expected: []model.NoteWarning{
-				{Level: model.NoteWarningCritical, Message: "validate rules.md: RUNTIME ERROR: error parsing regexp: missing closing ): `(`"},
+				{Level: model.NoteWarningCritical, Message: "validate rules.md: RUNTIME ERROR: error parsing regexp: missing closing ): `(`", Validator: "rules.md"},
 			},
 		},
 	}
@@ -629,4 +629,25 @@ func TestValidateOntologyVault(t *testing.T) {
 			require.Contains(t, string(doc), "```jsonnet\n"+block+"\n```", "docs/%s.md lost %s", page, name)
 		}
 	}
+}
+
+func TestValidateWarningsNameTheirValidator(t *testing.T) {
+	sources := map[string]string{
+		"rules.md": validatorNote(`[{level: 'error', msg: 'bad'}, {level: 'warning', msg: 'meh'}]`),
+		"note.md":  "---\nvalidate: [\"[[rules]]\", \"[[nope]]\"]\n---\nbody\n",
+	}
+
+	warnings := loadWarnings(t, sources, "note.md")
+
+	got := map[string]int{}
+	for _, w := range warnings {
+		got[w.Validator+"/"+w.Level.String()]++
+	}
+
+	want := map[string]int{
+		"rules.md/critical":                     1,
+		"rules.md/warning":                      1,
+		model.ValidatorUnresolved + "/critical": 1,
+	}
+	require.Equal(t, want, got)
 }

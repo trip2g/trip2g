@@ -40,9 +40,30 @@ const (
 	NoteWarningCritical
 )
 
+// ValidatorUnresolved is the NoteWarning.Validator of a validate-pass message
+// that names no validator note: a broken "validate" value or an unresolved target.
+const ValidatorUnresolved = "<unresolved>"
+
 type NoteWarning struct {
 	Level   NoteWarningLevel
 	Message string
+
+	// Validator is the path of the validator note that produced the warning,
+	// ValidatorUnresolved for other validate-pass problems, empty for any
+	// warning that doesn't come from the validate pass.
+	Validator string
+}
+
+func (l NoteWarningLevel) String() string {
+	switch l {
+	case NoteWarningInfo:
+		return "info"
+	case NoteWarningWarning:
+		return "warning"
+	case NoteWarningCritical:
+		return "critical"
+	}
+	return "unknown"
 }
 
 type NoteAssetReplace struct {
@@ -469,6 +490,15 @@ func (n *NoteView) AddWarning(level NoteWarningLevel, message string, args ...an
 	n.Warnings = append(n.Warnings, NoteWarning{
 		Level:   level,
 		Message: fmt.Sprintf(message, args...),
+	})
+}
+
+// AddValidatorWarning is AddWarning for a message produced by the validate pass.
+func (n *NoteView) AddValidatorWarning(validator string, level NoteWarningLevel, message string, args ...any) {
+	n.Warnings = append(n.Warnings, NoteWarning{
+		Level:     level,
+		Message:   fmt.Sprintf(message, args...),
+		Validator: validator,
 	})
 }
 

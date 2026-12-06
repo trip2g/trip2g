@@ -153,7 +153,7 @@ func TestLoader_ValidatesOnlyWhenEnabled(t *testing.T) {
 	validating.EnableValidation()
 	require.NoError(t, validating.Load(ctx, noteloader.LoadOptions{SkipSearchIndex: true}))
 	expected := []model.NoteWarning{
-		{Level: model.NoteWarningCritical, Message: "validate: target not found: [[nope]]"},
+		{Level: model.NoteWarningCritical, Message: "validate: target not found: [[nope]]", Validator: model.ValidatorUnresolved},
 	}
 	require.Equal(t, expected, validating.NoteByPath("/note").Warnings)
 }
