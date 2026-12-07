@@ -124,6 +124,21 @@ other = "Логотип"
 [not_found_title]
 other = "Страница не найдена"
 
+[not_found_text]
+other = "Ссылка неверна, страницу удалили, или у вашего аккаунта нет к ней доступа."
+
+[not_found_home]
+other = "← На главную"
+
+[not_found_signin_title]
+other = "Войдите, чтобы получить доступ"
+
+[not_found_signin_or_missing]
+other = "Или такой страницы нет."
+
+[not_found_signin_home]
+other = "Перейти на главную"
+
 [unsupported_canvas]
 other = "Canvas-файлы пока не поддерживаются."
 

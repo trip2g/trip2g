@@ -1104,6 +1104,109 @@ body {
     &:hover { text-decoration: underline; }
   }
 
+  &--404 {
+    justify-content: flex-start;
+    min-height: 0;
+    max-width: 24rem;
+    margin-inline: auto;
+    padding: clamp(2.5rem, 12vh, 7rem) 1.25rem 4rem;
+    gap: 0;
+  }
+
+  &__icon {
+    display: grid;
+    place-items: center;
+    width: 4.5rem;
+    height: 4.5rem;
+    margin-bottom: 1.5rem;
+    border-radius: 50%;
+    color: var(--pico-primary);
+    background: color-mix(in srgb, var(--pico-primary) 14%, transparent);
+    box-shadow: 0 0 0 0.5rem color-mix(in srgb, var(--pico-primary) 6%, transparent);
+
+    svg {
+      width: 2rem;
+      height: 2rem;
+    }
+  }
+
+  &__title {
+    margin: 0 0 0.625rem;
+    font-size: 1.625rem;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--pico-h1-color);
+  }
+
+  &__text {
+    margin: 0 0 1.75rem;
+    font-size: 1.0625rem;
+    line-height: 1.5;
+    color: var(--pico-color);
+  }
+
+  &__alt {
+    margin: 1.25rem 0 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--pico-muted-color);
+
+    a {
+      color: var(--pico-primary);
+      text-decoration: underline;
+      text-decoration-color: currentColor;
+      text-underline-offset: 0.2em;
+      &:hover { color: var(--pico-primary-hover); }
+    }
+  }
+
+  &__signin {
+    width: 100%;
+    margin-top: 1.125rem;
+
+    [trip2g_user_signinwall_container] {
+      width: 100%;
+      max-width: 18rem;
+      margin: 0 auto;
+    }
+
+    [trip2g_user_signinwall_message] {
+      display: none;
+    }
+
+    [trip2g_auth_oauth_buttons] {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      width: 100%;
+    }
+
+    [trip2g_auth_oauth_buttons_google],
+    [trip2g_auth_oauth_buttons_github],
+    [trip2g_auth_oauth_buttons_oidc],
+    [mol_button_major] {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+      padding: 0.7rem 1.4rem;
+      border: 0;
+      border-radius: 0.5rem;
+      background: var(--pico-primary-background);
+      color: var(--pico-primary-inverse);
+      font-size: 1rem;
+      font-weight: 600;
+      line-height: 1.2;
+      text-decoration: none;
+      box-shadow: none;
+
+      &:hover,
+      &:focus-visible {
+        background: var(--pico-primary-hover-background);
+        color: var(--pico-primary-inverse);
+      }
+    }
+  }
+
   &__detail {
     text-align: left;
     max-width: 100%;

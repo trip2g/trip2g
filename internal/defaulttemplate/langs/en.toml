@@ -124,6 +124,21 @@ other = "Logo"
 [not_found_title]
 other = "Page not found"
 
+[not_found_text]
+other = "The link is wrong, the page was removed, or your account has no access to it."
+
+[not_found_home]
+other = "← Home"
+
+[not_found_signin_title]
+other = "Sign in to get access"
+
+[not_found_signin_or_missing]
+other = "Or this page doesn't exist."
+
+[not_found_signin_home]
+other = "Go to the home page"
+
 [unsupported_canvas]
 other = "Canvas files are not supported yet."
 
