@@ -1152,11 +1152,11 @@ body {
     color: var(--pico-muted-color);
 
     a {
-      color: var(--pico-muted-color);
+      color: var(--pico-primary);
       text-decoration: underline;
-      text-decoration-color: var(--pico-muted-border-color);
+      text-decoration-color: currentColor;
       text-underline-offset: 0.2em;
-      &:hover { color: var(--pico-primary); }
+      &:hover { color: var(--pico-primary-hover); }
     }
   }
 
