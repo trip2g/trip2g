@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"sort"
 	"strings"
 	"time"
@@ -225,7 +224,7 @@ func queryNotes(read canreadnote.Reader, nvs *appmodel.NoteViews, all bool) ([]b
 			continue
 		}
 
-		meta, _ := finite(yamlutil.Normalize(note.RawMeta)).(map[string]any)
+		meta, _ := yamlutil.JSONValue(note.RawMeta).(map[string]any)
 		if meta == nil {
 			meta = map[string]any{}
 		}
@@ -255,26 +254,6 @@ func queryNotes(read canreadnote.Reader, nvs *appmodel.NoteViews, all bool) ([]b
 // markdown file.
 func queryable(note *appmodel.NoteView) bool {
 	return !note.IsSystem() && note.Ast() != nil
-}
-
-// finite replaces NaN and ±Inf, which YAML allows and JSON doesn't, with nil,
-// so one odd note can't break every query.
-func finite(v any) any {
-	switch t := v.(type) {
-	case float64:
-		if math.IsNaN(t) || math.IsInf(t, 0) {
-			return nil
-		}
-	case map[string]any:
-		for k, item := range t {
-			t[k] = finite(item)
-		}
-	case []any:
-		for i, item := range t {
-			t[i] = finite(item)
-		}
-	}
-	return v
 }
 
 // currentUser is the query's `currentUser`: who is asking. A guest has a null

@@ -169,6 +169,23 @@ if std.objectHas(meta, "layout") then {} else { layout: "default" }
 
 Если в заметке уже прописан `layout`, патч ничего не трогает. Если нет, ставит `default`.
 
+**Делиться полями задач с читателями заметки:**
+
+````markdown
+---
+type: frontmatter-patch
+include: ["**/*.md"]
+---
+
+```jsonnet
+if std.get(meta, "type", "") == "task"
+then { share_frontmatter: ["status", "owner", "due"] }
+else {}
+```
+````
+
+Правило получает каждая заметка с `type: task`, и `note_html(..., frontmatter=true)` возвращает её `status`, `owner` и `due` любому, кто может её прочитать. См. [[ru/user/mcp#Общий фронтматтер|Общий фронтматтер]].
+
 ### Приоритеты и цепочки
 
 Патчи применяются по порядку: сначала с меньшим приоритетом, потом с большим. Каждый следующий патч видит результат предыдущего.

@@ -26,8 +26,8 @@ sequenceDiagram
 | Method | Description |
 |--------|-------------|
 | `search(query, short_query?, rephrased_query?, expected_answer?)` | Vector search across the knowledge base. Returns slim snippets — a heading breadcrumb and a precise `toc_path` per match, not the full table of contents |
-| `expand(pid, toc_path?, first?, last?)` | Walk a note's table of contents level by level. Returns the direct children of a TOC node so you can drill down without loading the note; a section without subsections is returned in full. `first` and `last` list only that many of the oldest and newest children, for a note whose sections run into the hundreds. See [[en/user/expand]] for a detailed explanation |
-| `note_html(path, toc_path?)` | Full note or a specific section |
+| `expand(pid, toc_path?, first?, last?, frontmatter?)` | Walk a note's table of contents level by level. Returns the direct children of a TOC node so you can drill down without loading the note; a section without subsections is returned in full. `first` and `last` list only that many of the oldest and newest children, for a note whose sections run into the hundreds. See [[en/user/expand]] for a detailed explanation |
+| `note_html(path, toc_path?, frontmatter?)` | Full note or a specific section. With `frontmatter: true`, also the frontmatter keys the note shares (see [[en/user/mcp#Shared frontmatter\|Shared frontmatter]]) |
 | `similar(path)` | Notes similar to the given note |
 | `instructions()` | Author-defined AI instructions |
 | `editor_role()` | Answer style instructions |
@@ -110,6 +110,47 @@ note_html(pid=42, toc_path=["Chapter 1", "Introduction"])
 ```
 
 This is useful when a note is long: locate the section via `search` or `expand`, then fetch just that section with `note_html`. Pass `match_id` from a search match instead for a focused chunk window around that specific hit. Each search result carries `size_tokens` (an estimate of the note's length) and `sections` (how many headings `expand` can navigate), so an agent can tell which notes are worth opening section by section.
+
+#### Shared frontmatter
+
+A note read returns the note's text, not its frontmatter. A note can name the frontmatter keys its readers may receive with `share_frontmatter`, a list of key globs:
+
+```yaml
+---
+type: task
+status: in progress
+owner: kim
+due: 2026-03-01
+budget: 1200
+share_frontmatter: [status, owner, due]
+---
+```
+
+A caller asks for them with `frontmatter: true`:
+
+```
+note_html(path="tasks/write-docs.md", frontmatter=true)
+```
+
+The reply carries the matched keys twice: in the structured result as `frontmatter`, a JSON object, and as the first line of the text, followed by a blank line and the note text:
+
+```
+Frontmatter (JSON): {"due":"2026-03-01","owner":"kim","status":"in progress"}
+```
+
+`budget` is not listed, so it is not returned.
+
+- **Where.** `note_html` (a whole note, a `toc_path` section or a `match_id` window) and `expand` when the section comes back in full. A section listing from `expand`, `search` and `similar` results carry no frontmatter.
+- **Who.** The keys come with the note's text and with nothing else. A caller who cannot read the note gets `Note not found`, with or without the argument.
+- **Globs.** A glob is matched against top-level key names. `*` matches any run of characters and `?` exactly one; every other character matches itself, case included. `task_*` shares `task_owner` and `task_points`. A matched key whose value is a list or a map is shared whole.
+- **`*` shares everything.** `share_frontmatter: ["*"]` shares every key the note has, including keys added to it later and keys such as `subgraphs`. Use it only when everything a note's frontmatter will ever hold may be read by everyone who can read the note. A key list shares only what it names.
+- **The rule itself.** `share_frontmatter` is returned only when one of its globs matches it, as `*` does.
+- **The value must be a list.** `share_frontmatter: status` shares nothing; write `share_frontmatter: [status]`.
+- **No rule, no change.** Without `frontmatter: true`, for a note with no rule, or when no key matches, the reply is exactly what it was without the argument.
+- **Values are data.** Values are returned as JSON and never rendered into the note's HTML. Dates come back as written in YAML (`2026-03-01`). `.nan` and `.inf` become `null`.
+- **Patches.** Keys are read after [[en/user/frontmatter-patches|frontmatter patches]] apply, so one patch can set the rule for a folder or for every note of one type instead of each note carrying it. See the example in [[en/user/frontmatter-patches#Examples|Frontmatter patches]].
+
+`federated_note_html` and `federated_expand` accept the same argument and pass it to the peer. The peer's rule and the peer's access check decide what comes back; your hub returns the peer's answer as it is. A peer on an older release ignores the argument and returns no frontmatter.
 
 #### Saving tokens with TOC navigation
 
