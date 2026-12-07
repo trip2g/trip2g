@@ -8,7 +8,13 @@ Older tags (`v0.2.0` and below) live in git history only.
 
 ---
 
-## v0.15.0 (2026-12-06)
+## v0.15.0 (2026-12-07)
+
+### A guest's 404 asks to sign in instead of looking like an error
+
+- **What.** A visitor who is not signed in no longer sees a large «404» and «Page not found». The page shows a lock, «Sign in to get access», the site's sign-in as a primary button (or the email form), and a quiet line «Or this page doesn't exist. Go to the home page». A signed-in reader who gets a 404 sees «Page not found», a line saying the link may be wrong, the page removed, or the account without access, and a link home.
+- **Why.** Readers who followed a link to a closed note took the old page for an error and left; the sign-in form sat far below the «404» and went unnoticed.
+- **How to use.** Automatic, no flags. A missing note and a closed note still render the same page to a guest and the status stays 404, so the page does not tell whether the note exists.
 
 ### Images and videos in Telegram posts are uploaded as files
 
