@@ -229,8 +229,8 @@ mcp_federation_kb_id: bob
 | `expand(pid, toc_path?)` | Обход оглавления локальной заметки по уровням, см. [[ru/user/expand]] |
 | `federated_search(query, kb_id?)` | Поиск по пирам (веерный или точечный) |
 | `federated_similar(note_id, kb_id)` | Похожие заметки у конкретного пира |
-| `federated_note_html(note_id, kb_id)` | Содержимое заметки у конкретного пира |
-| `federated_expand(kb_id, pid, toc_path?)` | Обход оглавления удалённой заметки у конкретного пира, тот же интерфейс, что [[ru/user/expand\|expand]], применённый к удалённой базе — раздел без подразделов приходит как содержимое, как его вернул бы `federated_note_html` |
+| `federated_note_html(note_id, kb_id, frontmatter?)` | Содержимое заметки у конкретного пира; с `frontmatter: true` — ещё и ключи фронтматтера, которыми заметка делится (см. [[ru/user/mcp#Общий фронтматтер\|Общий фронтматтер]]) |
+| `federated_expand(kb_id, pid, toc_path?, frontmatter?)` | Обход оглавления удалённой заметки у конкретного пира, тот же интерфейс, что [[ru/user/expand\|expand]], применённый к удалённой базе — раздел без подразделов приходит как содержимое, как его вернул бы `federated_note_html` |
 | `federated_instructions(kb_id)` | Инструкции самого пира, их читают перед поиском по нему |
 | `federated_asset(kb_id, note_path, name)` | Ссылка на скачивание одного вложения заметки пира (см. ниже) |
 

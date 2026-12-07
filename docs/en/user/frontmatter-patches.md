@@ -169,6 +169,23 @@ if std.objectHas(meta, "layout") then {} else { layout: "default" }
 
 If the note already has a `layout`, the patch does nothing. Otherwise it sets `default`.
 
+**Share task fields with readers of the note:**
+
+````markdown
+---
+type: frontmatter-patch
+include: ["**/*.md"]
+---
+
+```jsonnet
+if std.get(meta, "type", "") == "task"
+then { share_frontmatter: ["status", "owner", "due"] }
+else {}
+```
+````
+
+Every note with `type: task` gets the rule, so `note_html(..., frontmatter=true)` returns its `status`, `owner` and `due` to anyone who can read it. See [[en/user/mcp#Shared frontmatter|Shared frontmatter]].
+
 ### Priorities and chains
 
 Patches apply in order: lower priority number first, then higher. Each patch sees the result of the previous ones.
