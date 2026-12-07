@@ -194,6 +194,9 @@ type ExpandPayload struct {
 	// SectionHTML is the section itself when toc_path names a leaf: there is
 	// nothing further to expand, so the read is answered in the same call.
 	SectionHTML string `json:"section_html,omitempty"`
+	// Frontmatter is the note's shared frontmatter on a leaf read, present
+	// only when the caller asked for it and the rule matched a key.
+	Frontmatter json.RawMessage `json:"frontmatter,omitempty"`
 }
 
 type GraphQLIntrospectionArguments struct {

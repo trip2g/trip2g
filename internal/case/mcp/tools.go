@@ -58,6 +58,14 @@ func staticTools(ctx context.Context, env Env) []Tool { //nolint:funlen // flat 
 		Description: `Section breadcrumb from a search match or expand, e.g. ["Chapter 1"]. Omit for the top.`,
 		Items:       &Property{Type: "string"},
 	}
+	frontmatter := Property{
+		Type:        "boolean",
+		Description: "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON.",
+	}
+	leafFrontmatter := Property{
+		Type:        "boolean",
+		Description: "When a section comes back in full, also return the frontmatter keys the note shares, as JSON.",
+	}
 	tools := []Tool{
 		{
 			Name: "search",
@@ -93,12 +101,13 @@ func staticTools(ctx context.Context, env Env) []Tool { //nolint:funlen // flat 
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"path":     notePath,
-					"href":     noteHref,
-					"pid":      notePID,
-					"note_id":  noteID,
-					"match_id": {Type: "string", Description: "From a search match, 'p<pid>:c<chunk>'; enough alone."},
-					"toc_path": tocPath,
+					"path":        notePath,
+					"href":        noteHref,
+					"pid":         notePID,
+					"note_id":     noteID,
+					"match_id":    {Type: "string", Description: "From a search match, 'p<pid>:c<chunk>'; enough alone."},
+					"toc_path":    tocPath,
+					"frontmatter": frontmatter,
 				},
 			},
 		},
@@ -108,13 +117,14 @@ func staticTools(ctx context.Context, env Env) []Tool { //nolint:funlen // flat 
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"path":     notePath,
-					"href":     noteHref,
-					"pid":      notePID,
-					"note_id":  noteID,
-					"toc_path": tocPath,
-					"first":    {Type: "number", Description: "Only the oldest N subsections."},
-					"last":     {Type: "number", Description: "Only the newest N subsections; the reply says what it left out."},
+					"path":        notePath,
+					"href":        noteHref,
+					"pid":         notePID,
+					"note_id":     noteID,
+					"toc_path":    tocPath,
+					"first":       {Type: "number", Description: "Only the oldest N subsections."},
+					"last":        {Type: "number", Description: "Only the newest N subsections; the reply says what it left out."},
+					"frontmatter": leafFrontmatter,
 				},
 			},
 		},
@@ -155,13 +165,14 @@ func staticTools(ctx context.Context, env Env) []Tool { //nolint:funlen // flat 
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"kb_id":    kbID,
-					"path":     notePath,
-					"href":     noteHref,
-					"pid":      notePID,
-					"note_id":  remoteNoteID,
-					"match_id": {Type: "string", Description: "From a search match."},
-					"toc_path": tocPath,
+					"kb_id":       kbID,
+					"path":        notePath,
+					"href":        noteHref,
+					"pid":         notePID,
+					"note_id":     remoteNoteID,
+					"match_id":    {Type: "string", Description: "From a search match."},
+					"toc_path":    tocPath,
+					"frontmatter": frontmatter,
 				},
 				Required: []string{"kb_id"},
 			},
@@ -172,14 +183,15 @@ func staticTools(ctx context.Context, env Env) []Tool { //nolint:funlen // flat 
 			InputSchema: &InputSchema{
 				Type: "object",
 				Properties: map[string]Property{
-					"kb_id":    kbID,
-					"path":     notePath,
-					"href":     noteHref,
-					"pid":      notePID,
-					"note_id":  remoteNoteID,
-					"toc_path": tocPath,
-					"first":    {Type: "number"},
-					"last":     {Type: "number"},
+					"kb_id":       kbID,
+					"path":        notePath,
+					"href":        noteHref,
+					"pid":         notePID,
+					"note_id":     remoteNoteID,
+					"toc_path":    tocPath,
+					"first":       {Type: "number"},
+					"last":        {Type: "number"},
+					"frontmatter": leafFrontmatter,
 				},
 				Required: []string{"kb_id"},
 			},

@@ -823,11 +823,17 @@ func handleNoteHTML(ctx context.Context, env Env, id any, argsRaw json.RawMessag
 // noteHTMLAnswer reads a note the caller is allowed to see: a section, a
 // focused chunk window, or the whole note.
 func noteHTMLAnswer(env Env, log logger.Logger, id any, note *model.NoteView, args *model.MCPNoteHTMLParams) Response {
+	frontmatter, err := sharedFrontmatter(note, args.Frontmatter)
+	if err != nil {
+		log.Error("shared frontmatter failed", "error", err, "path", note.Path)
+		return errorResponse(id, ErrCodeInternal, "Note HTML failed: "+err.Error())
+	}
+
 	// An explicit toc_path is navigation and wins over a match_id replayed
 	// from an earlier call; otherwise the same chunk comes back on every read.
 	if len(args.TocPath) > 0 {
 		if _, text, ok := sectionRead(note, args.TocPath); ok {
-			return successResponse(id, noteReadResult(note, text))
+			return successResponse(id, noteReadResult(note, text, frontmatter))
 		}
 		log.Warn("toc_path did not resolve", "path", note.Path, "toc_path", args.TocPath)
 		return errorResponse(id, ErrCodeInvalidParams, sectionNotFoundMessage(note, args.TocPath))
@@ -837,7 +843,7 @@ func noteHTMLAnswer(env Env, log logger.Logger, id any, note *model.NoteView, ar
 	// ~300-token read into the whole-note anti-pattern. Fail loud and cheap.
 	if args.MatchID != "" {
 		if focused, ok := focusedChunkWindow(note, args.MatchID, env.LatestNoteChunks()); ok {
-			return successResponse(id, noteReadResult(note, pointerNoteText(note, focused)))
+			return successResponse(id, noteReadResult(note, pointerNoteText(note, focused), frontmatter))
 		}
 		log.Warn("match_id did not resolve", "path", note.Path, "match_id", args.MatchID)
 		return errorResponse(id, ErrCodeInvalidParams,
@@ -852,7 +858,7 @@ func noteHTMLAnswer(env Env, log logger.Logger, id any, note *model.NoteView, ar
 			fmt.Sprintf("note %q resolved but has no rendered content", note.Path))
 	}
 
-	return successResponse(id, noteReadResult(note, pointerNoteText(note, string(note.HTML))))
+	return successResponse(id, noteReadResult(note, pointerNoteText(note, string(note.HTML)), frontmatter))
 }
 
 // sectionRead is the one way a section is read by toc_path: note_html and a
@@ -940,10 +946,16 @@ func handleExpand(ctx context.Context, env Env, id any, argsRaw json.RawMessage)
 			log.Warn("toc_path did not resolve", "path", note.Path, "toc_path", args.TocPath)
 			return errorResponse(id, ErrCodeInvalidParams, sectionNotFoundMessage(note, args.TocPath))
 		}
+		frontmatter, fmErr := sharedFrontmatter(note, args.Frontmatter)
+		if fmErr != nil {
+			log.Error("shared frontmatter failed", "error", fmErr, "path", note.Path)
+			return errorResponse(id, ErrCodeInternal, "Expand failed: "+fmErr.Error())
+		}
 		payload.SectionHTML = sectionHTML
+		payload.Frontmatter = frontmatter
 		log.Debug("expand read a leaf", "path", note.Path, "toc_path", args.TocPath)
 		recordFederatedNoteServed(ctx, note)
-		return successResponse(id, structuredToolResult(text, payload))
+		return successResponse(id, structuredToolResult(withFrontmatterLine(text, frontmatter), payload))
 	}
 	log.Debug("expand completed", "path", note.Path, "toc_path", args.TocPath, "children", len(children), "total", total, "omitted", omitted)
 	recordFederatedNoteServed(ctx, note)

@@ -61,6 +61,8 @@ type MCPNoteHTMLParams struct {
 	MatchID      string   `json:"match_id,omitempty"`
 	ContextWords int      `json:"context_words,omitempty"`
 	TocPath      []string `json:"toc_path,omitempty"`
+	// Frontmatter asks for the note's shared frontmatter beside the text.
+	Frontmatter bool `json:"frontmatter,omitempty"`
 }
 
 type MCPExpandParams struct {
@@ -78,6 +80,8 @@ type MCPExpandParams struct {
 	// Together covering everything, they are simply everything.
 	First int `json:"first,omitempty"`
 	Last  int `json:"last,omitempty"`
+	// Frontmatter asks for the note's shared frontmatter on a leaf read.
+	Frontmatter bool `json:"frontmatter,omitempty"`
 }
 
 // MCPRotateSecretParams carries one federation key replacement. There is no kid

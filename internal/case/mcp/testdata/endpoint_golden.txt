@@ -181,6 +181,10 @@ HTTP 200 application/json
               "type": "number",
               "description": "Only the oldest N subsections."
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -245,6 +249,10 @@ HTTP 200 application/json
             "first": {
               "type": "number"
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -303,6 +311,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -440,6 +452,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -565,6 +581,10 @@ HTTP 200 application/json
               "type": "number",
               "description": "Only the oldest N subsections."
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -629,6 +649,10 @@ HTTP 200 application/json
             "first": {
               "type": "number"
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -687,6 +711,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -857,6 +885,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -988,6 +1020,10 @@ HTTP 200 application/json
               "type": "number",
               "description": "Only the oldest N subsections."
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -1052,6 +1088,10 @@ HTTP 200 application/json
             "first": {
               "type": "number"
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -1110,6 +1150,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -1247,6 +1291,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2098,6 +2146,10 @@ HTTP 200 application/json
               "type": "number",
               "description": "Only the oldest N subsections."
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2162,6 +2214,10 @@ HTTP 200 application/json
             "first": {
               "type": "number"
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2220,6 +2276,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2357,6 +2417,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2482,6 +2546,10 @@ HTTP 200 application/json
               "type": "number",
               "description": "Only the oldest N subsections."
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2546,6 +2614,10 @@ HTTP 200 application/json
             "first": {
               "type": "number"
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2604,6 +2676,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2741,6 +2817,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2877,6 +2957,10 @@ HTTP 200 application/json
               "type": "number",
               "description": "Only the oldest N subsections."
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2941,6 +3025,10 @@ HTTP 200 application/json
             "first": {
               "type": "number"
             },
+            "frontmatter": {
+              "type": "boolean",
+              "description": "When a section comes back in full, also return the frontmatter keys the note shares, as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -2999,6 +3087,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."
@@ -3136,6 +3228,10 @@ HTTP 200 application/json
         "inputSchema": {
           "type": "object",
           "properties": {
+            "frontmatter": {
+              "type": "boolean",
+              "description": "Also return the frontmatter keys the note shares (its share_frontmatter rule), as JSON."
+            },
             "href": {
               "type": "string",
               "description": "Href from a search result."

@@ -42,6 +42,9 @@ type NoteHTMLPayload struct {
 	Text     string                `json:"text"`
 	NotePath string                `json:"note_path"`
 	Assets   []model.NoteAssetInfo `json:"assets"`
+	// Frontmatter is the note's shared frontmatter, present only when the
+	// caller asked for it and the note's share_frontmatter rule matched a key.
+	Frontmatter json.RawMessage `json:"frontmatter,omitempty"`
 }
 
 // FederatedAssetDownload is a link the caller can fetch without any other
@@ -149,16 +152,46 @@ func shellQuote(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// noteReadResult is every successful note read: the text the caller asked for
-// and the note's assets beside it, in the structured result and again in the
-// text block for clients that read only that.
-func noteReadResult(note *model.NoteView, text string) CallToolResult {
+// noteReadResult is every successful note read: the text the caller asked for,
+// the note's assets and shared frontmatter beside it, in the structured result
+// and again in the text block for clients that read only that.
+func noteReadResult(note *model.NoteView, text string, frontmatter json.RawMessage) CallToolResult {
 	assets := noteAssets(note)
-	payload := NoteHTMLPayload{Text: text, NotePath: note.Path, Assets: assets}
+	payload := NoteHTMLPayload{Text: text, NotePath: note.Path, Assets: assets, Frontmatter: frontmatter}
+	text = withFrontmatterLine(text, frontmatter)
 	if len(assets) > 0 {
 		text += "\n\n" + assetsText(assets)
 	}
 	return structuredToolResult(text, payload)
+}
+
+// sharedFrontmatter is the note's shared frontmatter as one line of JSON when
+// the caller asked for it, and nothing otherwise or when the note shares no key.
+func sharedFrontmatter(note *model.NoteView, asked bool) (json.RawMessage, error) {
+	if !asked {
+		return nil, nil
+	}
+	shared := note.SharedFrontmatter()
+	if shared == nil {
+		return nil, nil
+	}
+
+	encoded, err := json.Marshal(shared)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode shared frontmatter: %w", err)
+	}
+
+	return encoded, nil
+}
+
+// withFrontmatterLine puts the shared frontmatter before the text as data: a
+// fixed label and a single JSON line, so a value can never pass for prose or
+// for a line of its own.
+func withFrontmatterLine(text string, frontmatter json.RawMessage) string {
+	if len(frontmatter) == 0 {
+		return text
+	}
+	return "Frontmatter (JSON): " + string(frontmatter) + "\n\n" + text
 }
 
 func noteAssets(note *model.NoteView) []model.NoteAssetInfo {
