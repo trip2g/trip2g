@@ -555,12 +555,17 @@ window.__trip2g_settings = {
   {%= SiteHeader(ctx, headerNote, false, false) %}
 {% endif %}
 <div class="layout layout--no-sidebars">
-  <main class="notfound">
-    <div class="notfound__code">404</div>
-    <p class="notfound__message">{%s ctx.T("not_found_title") %}</p>
-    <a class="notfound__home" href="/">{%s ctx.T("system_home") %}</a>
+  <main class="notfound notfound--404">
     {% if ctx.UserToken == nil %}
-    <div id="signinwall" mol_view_root="$trip2g_user_signinwall"></div>
+    <div class="notfound__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div>
+    <h1 class="notfound__title">{%s ctx.T("not_found_signin_title") %}</h1>
+    <div id="signinwall" class="notfound__signin" mol_view_root="$trip2g_user_signinwall"></div>
+    <p class="notfound__alt">{%s ctx.T("not_found_signin_or_missing") %} <a href="/">{%s ctx.T("not_found_signin_home") %}</a></p>
+    {% else %}
+    <div class="notfound__icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg></div>
+    <h1 class="notfound__title">{%s ctx.T("not_found_title") %}</h1>
+    <p class="notfound__text">{%s ctx.T("not_found_text") %}</p>
+    <a class="notfound__home" href="/">{%s ctx.T("not_found_home") %}</a>
     {% endif %}
   </main>
 </div>
