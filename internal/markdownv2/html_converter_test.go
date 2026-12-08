@@ -923,3 +923,177 @@ Features:
 
 	require.Equal(t, expected, res.Content)
 }
+
+func TestHTMLBlockAndSpoilerFormatting(t *testing.T) {
+	tests := []struct {
+		name     string
+		markdown string
+		expected string
+	}{
+		{
+			name:     "hard break with two trailing spaces",
+			markdown: "Hard line one  \nHard line two",
+			expected: "Hard line one\nHard line two",
+		},
+		{
+			name:     "hard break with trailing backslash",
+			markdown: "Hard line one\\\nHard line two",
+			expected: "Hard line one\nHard line two",
+		},
+		{
+			name:     "heading becomes a bold line followed by a paragraph break",
+			markdown: "## Заголовок\nText under it",
+			expected: "<b>Заголовок</b>\n\nText under it",
+		},
+		{
+			name:     "heading between paragraphs",
+			markdown: "Intro\n\n### Section\n\nBody",
+			expected: "Intro\n\n<b>Section</b>\n\nBody",
+		},
+		{
+			name:     "heading interrupting a paragraph",
+			markdown: "Intro\n# Section\nBody",
+			expected: "Intro\n\n<b>Section</b>\n\nBody",
+		},
+		{
+			name:     "heading keeps inline formatting",
+			markdown: "## A *b* `c`",
+			expected: "<b>A <i>b</i> <code>c</code></b>",
+		},
+		{
+			name:     "thematic break separates blocks with an empty line",
+			markdown: "Before\n\n---\nAfter",
+			expected: "Before\n\nAfter",
+		},
+		{
+			name:     "thematic break between blank lines",
+			markdown: "Before\n\n---\n\nAfter",
+			expected: "Before\n\nAfter",
+		},
+		{
+			name:     "inline pipe spoiler",
+			markdown: "a ||secret|| b",
+			expected: "a <tg-spoiler>secret</tg-spoiler> b",
+		},
+		{
+			name:     "pipe spoiler around formatting",
+			markdown: "||**bold** text||",
+			expected: "<tg-spoiler><b>bold</b> text</tg-spoiler>",
+		},
+		{
+			name:     "two pipe spoilers in one paragraph",
+			markdown: "||a|| and ||b||",
+			expected: "<tg-spoiler>a</tg-spoiler> and <tg-spoiler>b</tg-spoiler>",
+		},
+		{
+			name:     "pipe spoiler in a list item",
+			markdown: "- ||x||\n- y",
+			expected: "- <tg-spoiler>x</tg-spoiler>\n- y",
+		},
+		{
+			name:     "unpaired pipes stay text",
+			markdown: "a || b",
+			expected: "a || b",
+		},
+		{
+			name:     "pipes do not pair across formatting boundaries",
+			markdown: "||a **b|| c**",
+			expected: "||a <b>b|| c</b>",
+		},
+		{
+			name:     "pipes in a code span stay text",
+			markdown: "`a || b` and `c || d`",
+			expected: "<code>a || b</code> and <code>c || d</code>",
+		},
+		{
+			name:     "quote with an inline spoiler stays plain",
+			markdown: "> a ||b|| c",
+			expected: "<blockquote>a <tg-spoiler>b</tg-spoiler> c</blockquote>",
+		},
+		{
+			name:     "quote with an inline spoiler and a trailing || is expandable",
+			markdown: "> a ||b|| c\n> d||",
+			expected: "<blockquote expandable>a <tg-spoiler>b</tg-spoiler> c\nd</blockquote>",
+		},
+		{
+			name:     "one-line quote with an inline spoiler and a trailing ||",
+			markdown: "> a ||b|| c||",
+			expected: "<blockquote expandable>a <tg-spoiler>b</tg-spoiler> c</blockquote>",
+		},
+		{
+			name:     "quote ending with || stays expandable",
+			markdown: "> line\n> hidden||",
+			expected: "<blockquote expandable>line\nhidden</blockquote>",
+		},
+		{
+			name:     "blank line before a list is kept",
+			markdown: "Intro\n\n- a\n- b",
+			expected: "Intro\n\n- a\n- b",
+		},
+		{
+			name:     "blank line before an ordered list is kept",
+			markdown: "Intro\n\n1. a\n2. b",
+			expected: "Intro\n\n1. a\n2. b",
+		},
+		{
+			name:     "list right after a paragraph stays on the next line",
+			markdown: "Intro\n- a\n- b",
+			expected: "Intro\n- a\n- b",
+		},
+		{
+			name:     "soft break",
+			markdown: "one\ntwo",
+			expected: "one\ntwo",
+		},
+		{
+			name:     "single empty line",
+			markdown: "one\n\ntwo",
+			expected: "one\n\ntwo",
+		},
+		{
+			name:     "multiple empty lines collapse",
+			markdown: "one\n\n\n\ntwo",
+			expected: "one\n\ntwo",
+		},
+		{
+			name:     "highlight spoiler",
+			markdown: "a ==secret== b",
+			expected: `a <span class="tg-spoiler">secret</span> b`,
+		},
+		{
+			name:     "collapsed callout",
+			markdown: "> [!note]- Title\n> body",
+			expected: "<blockquote expandable><b>Title</b>\nbody</blockquote>",
+		},
+		{
+			name:     "custom emoji with size suffix",
+			markdown: "Hot ![🔥|20x20](https://ce.trip2g.com/5460736117236048513.webp)",
+			expected: `Hot <tg-emoji emoji-id="5460736117236048513">🔥</tg-emoji>`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mdOptions := mdloader.Options{
+				Sources: []mdloader.SourceFile{{
+					Content: []byte(`---
+free: true
+title: "Test"
+---
+` + tt.markdown),
+				}},
+				Log:     &logger.TestLogger{},
+				Version: "latest",
+			}
+
+			nvs, err := mdloader.Load(mdOptions)
+			require.NoError(t, err)
+
+			convertor := markdownv2.HTMLConverter{}
+			res := convertor.Process(nvs.List[0])
+
+			require.Empty(t, res.Warnings)
+			require.Equal(t, tt.expected, res.Content)
+		})
+	}
+}
