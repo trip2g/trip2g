@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -100,6 +101,31 @@ func TestAtomicSyncCLIPublishRepeatAndHide(t *testing.T) {
 	require.Equal(t, versions, history)
 }
 
+func (s *store) cliNotes(t *testing.T) map[string]string {
+	t.Helper()
+	notes, err := s.app.AllLatestNotes(t.Context())
+	require.NoError(t, err)
+	contents := make(map[string]string)
+	for _, note := range notes {
+		contents[note.Path] = note.Content
+	}
+	return contents
+}
+
+func (s *store) syncTwoCLINotes(t *testing.T, endpoint, vault string) map[string]string {
+	t.Helper()
+	original := map[string]string{"page.md": "original", "old.md": "old"}
+	base := make(map[string]string)
+	for path, content := range original {
+		require.NoError(t, os.WriteFile(filepath.Join(vault, path), []byte(content), 0600))
+		base[path] = contentHash(content)
+	}
+	runSyncCLI(t, endpoint, vault, 0)
+	require.Equal(t, original, s.cliNotes(t))
+	require.Equal(t, base, syncCLIBase(t, vault))
+	return base
+}
+
 func TestAtomicSyncCLIRejectedSecondUploadPreservesBase(t *testing.T) {
 	s := newSyncStore(t)
 	var uploads atomic.Int32
@@ -117,26 +143,22 @@ func TestAtomicSyncCLIRejectedSecondUploadPreservesBase(t *testing.T) {
 		accepted.Store(bytes.Contains(ctx.Response.Body(), []byte(`"UploadNoteAssetPayload"`)))
 	})
 	vault := t.TempDir()
-	page := filepath.Join(vault, "page.md")
-	require.NoError(t, os.WriteFile(page, []byte("original"), 0600))
-	runSyncCLI(t, endpoint, vault, 0)
+	base := s.syncTwoCLINotes(t, endpoint, vault)
 	before, err := s.app.AllLatestNotes(t.Context())
 	require.NoError(t, err)
-	require.Len(t, before, 1)
-	base := syncCLIBase(t, vault)
-	require.Equal(t, contentHash("original"), base["page.md"])
-
 	const changed = secondPage + "\n![[other.png]]\n"
-	require.NoError(t, os.WriteFile(page, []byte(changed), 0600))
-	for _, name := range []string{"image.png", "other.png"} {
-		require.NoError(t, os.WriteFile(filepath.Join(vault, name), []byte(name), 0600))
+	require.NoError(t, os.Remove(filepath.Join(vault, "old.md")))
+	require.NoError(t, os.WriteFile(filepath.Join(vault, "page.md"), []byte(changed), 0600))
+	images := map[string]string{"image.png": "first\x00", "other.png": "second\xff"}
+	for name, data := range images {
+		require.NoError(t, os.WriteFile(filepath.Join(vault, name), []byte(data), 0600))
 	}
 	runSyncCLI(t, endpoint, vault, 1)
 	require.Equal(t, int32(2), uploads.Load())
 	require.True(t, accepted.Load(), "first multipart upload was not accepted")
 	after, err := s.app.AllLatestNotes(t.Context())
 	require.NoError(t, err)
-	assert.Equal(t, before, after, "committed notes after 413")
+	assert.ElementsMatch(t, before, after, "committed notes after 413")
 	assets, err := s.app.AllLatestNoteAssets(t.Context())
 	require.NoError(t, err)
 	assert.Empty(t, assets, "committed attachments after 413")
@@ -147,14 +169,26 @@ func TestAtomicSyncCLIRejectedSecondUploadPreservesBase(t *testing.T) {
 	latest, err := s.app.AllLatestNotes(t.Context())
 	require.NoError(t, err)
 	require.Len(t, latest, 1)
+	require.Equal(t, "page.md", latest[0].Path)
 	require.Equal(t, changed, latest[0].Content)
-	require.Equal(t, contentHash(changed), syncCLIBase(t, vault)["page.md"])
+	assert.Equal(t, map[string]string{"page.md": contentHash(changed)}, syncCLIBase(t, vault))
+	versions, err := s.app.CountNoteVersions(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, int64(3), versions, "two originals plus one completed edit")
 	linked, err := s.app.NoteAssetsByVersionID(t.Context(), latest[0].VersionID)
 	require.NoError(t, err)
 	require.Len(t, linked, 2)
+	got := make(map[string]string)
 	for _, asset := range linked {
-		require.Equal(t, sha256Hex(asset.Path), asset.NoteAsset.Sha256Hash)
+		reader, openErr := s.app.ReadAssetObject(t.Context(), asset.NoteAsset)
+		require.NoError(t, openErr)
+		data, readErr := io.ReadAll(reader)
+		require.NoError(t, reader.Close())
+		require.NoError(t, readErr)
+		got[asset.Path] = string(data)
+		assert.Equal(t, sha256Hex(got[asset.Path]), asset.NoteAsset.Sha256Hash)
 	}
+	require.Equal(t, images, got)
 }
 
 func assertSyncCLIPublished(t *testing.T, vault, path string) {
@@ -170,52 +204,88 @@ func assertSyncCLIPublished(t *testing.T, vault, path string) {
 	assert.Equal(t, []publishedNote{{Path: path}}, published)
 }
 
-func TestAtomicSyncCLISharedKeyCannotPublishAnotherVault(t *testing.T) {
-	s := newSyncStore(t)
-	paused := make(chan struct{})
-	resume := make(chan struct{})
-	var firstUpload atomic.Bool
-	endpoint := syncCLIEndpoint(t, func(ctx *fasthttp.RequestCtx) {
-		if bytes.HasPrefix(ctx.Request.Header.ContentType(), []byte("multipart/")) && firstUpload.CompareAndSwap(false, true) {
-			close(paused)
-			<-resume
+type cliPause struct {
+	endpoint string
+	paused   chan struct{}
+	resume   chan struct{}
+}
+
+func (s *store) pauseCLIAt(t *testing.T, match func(*fasthttp.RequestCtx) bool) *cliPause {
+	t.Helper()
+	p := &cliPause{paused: make(chan struct{}), resume: make(chan struct{})}
+	var reached atomic.Bool
+	p.endpoint = syncCLIEndpoint(t, func(ctx *fasthttp.RequestCtx) {
+		if match(ctx) && reached.CompareAndSwap(false, true) {
+			close(p.paused)
+			<-p.resume
 		}
 		s.handler(ctx)
+	})
+	return p
+}
+
+func (p *cliPause) run(t *testing.T, vault string, exit int, during func(*testing.T)) {
+	t.Helper()
+	cmd := syncCLICommand(t, p.endpoint, vault)
+	var output bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &output, &output
+	err := cmd.Start()
+	require.NoError(t, err)
+	t.Run("while paused", func(t *testing.T) {
+		select {
+		case <-p.paused:
+			during(t)
+		case <-time.After(10 * time.Second):
+			t.Fatal("CLI did not reach the expected request")
+		}
+	})
+	close(p.resume)
+	err = cmd.Wait()
+	require.NotNil(t, cmd.ProcessState, "%v", err)
+	assert.Equal(t, exit, cmd.ProcessState.ExitCode(), "%s", output.String())
+}
+
+func TestAtomicSyncCLIStaleHidePreservesBothNotes(t *testing.T) {
+	s := newSyncStore(t)
+	var fetched atomic.Bool
+	p := s.pauseCLIAt(t, func(ctx *fasthttp.RequestCtx) bool {
+		if bytes.Contains(ctx.PostBody(), []byte("query FetchServerHashes")) {
+			fetched.Store(true)
+		}
+		return bytes.Contains(ctx.PostBody(), []byte("mutation HideNotes"))
+	})
+	vault := t.TempDir()
+	base := s.syncTwoCLINotes(t, p.endpoint, vault)
+	for path := range base {
+		require.NoError(t, os.Remove(filepath.Join(vault, path)))
+	}
+	fetched.Store(false)
+	want := map[string]string{"page.md": "competing edit", "old.md": "old"}
+	p.run(t, vault, 1, func(t *testing.T) {
+		require.True(t, fetched.Load(), "CLI must fetch original hashes before the competing edit")
+		s.pushPage(t, want["page.md"], false)
+		require.Equal(t, want, s.cliNotes(t))
+	})
+	assert.Equal(t, want, s.cliNotes(t))
+	assert.Equal(t, base, syncCLIBase(t, vault))
+}
+
+func TestAtomicSyncCLISharedKeyCannotPublishAnotherVault(t *testing.T) {
+	s := newSyncStore(t)
+	p := s.pauseCLIAt(t, func(ctx *fasthttp.RequestCtx) bool {
+		return bytes.HasPrefix(ctx.Request.Header.ContentType(), []byte("multipart/"))
 	})
 	first, second := t.TempDir(), t.TempDir()
 	require.NoError(t, os.WriteFile(filepath.Join(first, "page.md"), []byte(firstPage), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(first, "image.png"), []byte("first"), 0600))
 	require.NoError(t, os.WriteFile(filepath.Join(second, "other.md"), []byte("second"), 0600))
-	latest := func(t *testing.T) map[string]string {
-		t.Helper()
-		notes, err := s.app.AllLatestNotes(t.Context())
-		require.NoError(t, err)
-		contents := make(map[string]string)
-		for _, note := range notes {
-			contents[note.Path] = note.Content
-		}
-		return contents
-	}
-	cmd := syncCLICommand(t, endpoint, first)
-	var output bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &output, &output
-	err := cmd.Start()
-	require.NoError(t, err)
-	t.Run("while first upload is paused", func(t *testing.T) {
-		select {
-		case <-paused:
-		case <-time.After(10 * time.Second):
-			t.Fatal("first CLI did not reach multipart upload")
-		}
-		runSyncCLI(t, endpoint, second, 0)
+	p.run(t, first, 0, func(t *testing.T) {
+		runSyncCLI(t, p.endpoint, second, 0)
 		assertSyncCLIPublished(t, second, "other.md")
-		assert.Equal(t, map[string]string{"other.md": "second"}, latest(t))
+		assert.Equal(t, map[string]string{"other.md": "second"}, s.cliNotes(t))
 	})
-	close(resume)
-	err = cmd.Wait()
-	assert.NoError(t, err, "%s", output.String())
 	assertSyncCLIPublished(t, first, "page.md")
-	assert.Equal(t, map[string]string{"page.md": firstPage, "other.md": "second"}, latest(t))
+	assert.Equal(t, map[string]string{"page.md": firstPage, "other.md": "second"}, s.cliNotes(t))
 	assert.Equal(t, map[string]string{"page.md": contentHash(firstPage)}, syncCLIBase(t, first))
 	assert.Equal(t, map[string]string{"other.md": contentHash("second")}, syncCLIBase(t, second))
 	page := s.app.LatestNoteViews().PathMap["page.md"]
