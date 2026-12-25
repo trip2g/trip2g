@@ -1,6 +1,6 @@
 # Atomic sync before vault layers
 
-**Status (2026-12-25): whole-sync atomicity, the order of work and one V2 decision are approved: the client sends the intended changes with the final commit. This is not implemented. Only V1 contract tests are authorized for now. The rest of the protocol and later designs await approval.**
+**Status (2026-12-25): whole-sync atomicity, the order of work and two V2 decisions are approved. The client sends the intended changes with the final commit. After a server restart, only uncommitted runs start over. Neither decision is implemented. Only V1 contract tests are authorized for now. The rest of the protocol and later designs await approval.**
 
 Start with V1 tests. Use the results to decide the protocol and compatibility policy with the owner in V2. Only then implement immutable versions, client changes and release isolation (V3–V5). Vault layers (L1–L3) come after the V5 acceptance checks. Assign a fresh implementer to each step. The owner and the coordinating reviewer review every PR against that step's acceptance criteria.
 
@@ -88,9 +88,15 @@ The client discovers references as it goes (`src/sync/execute.ts`), including fo
 
 **Acceptance test to add:** change a note, hide another and select two attachments. Accept the first upload, reject the second with 413, then simulate a faulty client that submits the final commit anyway, listing both attachments. The server must reject the commit and leave `latest` unchanged: the old text remains, the other note stays visible and the first upload adds no link. An older attachment at the same reference with a different hash must not satisfy the check.
 
+**Approved: after a server restart, start a new sync instead of resuming an uncommitted run.** The server must reject requests for the abandoned run without reopening it. The new sync may need to retransmit files. The server must automatically reclaim abandoned work and its share of the upload quota without deleting objects still in use.
+
+A lost commit reply does not mean the run was uncommitted. If the server accepted the commit before restarting, recovery must still establish that outcome. Never replay the local changes blindly: another writer may already have changed the same files.
+
+**Acceptance test to add:** restart the server after the first of two uploads, before commit. Verify that `latest` is unchanged and that both the second upload and a commit for the old run are rejected. Start a fresh sync and verify it can publish the complete change. Then restart after accepting a commit but before delivering its reply. Recovery must recognize the accepted commit without publishing it again or overwriting a later edit.
+
 A run must be distinguishable from another run by the same caller. Bind it to the vault and authenticated authority; a run ID is not a credential. Preserve scoped-write restrictions. Define start, accepted operations, conflict detection against the original base, completion, safe retry, expiration and unknown-run errors. Hides must participate even when no note is pushed.
 
-**Open owner decisions before coding:** how to start and identify a run, how to keep and reclaim unfinished work, and how to transition legacy clients. Temporary drafts that expire on restart simplify recovery but require retransmission; durable drafts need recovery and cleanup. Rejecting legacy writes protects the guarantee but forces coordinated upgrades; a compatibility period keeps old clients working without extending the guarantee to them. Never silently downgrade a client requesting atomicity. Show exact migration SQL for approval before creating any migration file.
+**Open owner decisions before coding:** how to start and identify a run, store and reclaim unfinished work, retry requests and recover commit outcomes, and transition legacy clients. Rejecting legacy writes protects the guarantee but forces coordinated upgrades; a compatibility period keeps old clients working without extending the guarantee to them. Never silently downgrade a client requesting atomicity. Show exact migration SQL for approval before creating any migration file.
 
 Agree on accounting for unfinished uploads against configured limits. `cmd/server/assets.go` currently checks the sum of recorded asset sizes (`queries.read.sql`, `SumNoteAssetsSizes`); objects staged outside that set would not count.
 
