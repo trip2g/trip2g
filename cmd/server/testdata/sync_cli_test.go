@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -23,11 +24,23 @@ func syncCLIEndpoint(t *testing.T, handler fasthttp.RequestHandler) string {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
 	server := newHTTPServer(handler, time.Minute, 1<<20)
+	var connections sync.WaitGroup
+	server.ConnState = func(_ net.Conn, state fasthttp.ConnState) {
+		switch state {
+		case fasthttp.StateNew:
+			connections.Add(1)
+		case fasthttp.StateClosed, fasthttp.StateHijacked:
+			connections.Done()
+		}
+	}
+	served := make(chan error, 1)
 	go func() {
-		_ = server.Serve(ln)
+		served <- server.Serve(ln)
 	}()
 	t.Cleanup(func() {
-		require.NoError(t, server.Shutdown())
+		assert.NoError(t, ln.Close())
+		assert.NoError(t, <-served)
+		connections.Wait()
 	})
 	return "http://" + ln.Addr().String() + "/_system/graphql"
 }
