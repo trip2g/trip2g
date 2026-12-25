@@ -1,6 +1,6 @@
 # Atomic sync before vault layers
 
-**Status (2026-12-25): whole-sync atomicity, the order of work and two V2 decisions are approved. The client sends the intended changes with the final commit. After a server restart, only uncommitted runs start over. Neither decision is implemented. Only V1 contract tests are authorized for now. The rest of the protocol and later designs await approval.**
+**Status (2026-12-25): whole-sync atomicity, the order of work and three V2 decisions are approved.** The client sends the intended changes with the final commit. After a server restart, only uncommitted runs start over. Each vault allows one active sync without blocking independent writes. These decisions are not implemented. Only V1 contract tests are authorized for now. The rest of the protocol and later designs await approval.
 
 Start with V1 tests. Use the results to decide the protocol and compatibility policy with the owner in V2. Only then implement immutable versions, client changes and release isolation (V3–V5). Vault layers (L1–L3) come after the V5 acceptance checks. Assign a fresh implementer to each step. The owner and the coordinating reviewer review every PR against that step's acceptance criteria.
 
@@ -94,9 +94,20 @@ A lost commit reply does not mean the run was uncommitted. If the server accepte
 
 **Acceptance test to add:** restart the server after the first of two uploads, before commit. Verify that `latest` is unchanged and that both the second upload and a commit for the old run are rejected. Start a fresh sync and verify it can publish the complete change. Then restart after accepting a commit but before delivering its reply. Recovery must recognize the accepted commit without publishing it again or overwriting a later edit.
 
-A run must be distinguishable from another run by the same caller. Bind it to the vault and authenticated authority; a run ID is not a credential. Preserve scoped-write restrictions. Define start, accepted operations, conflict detection against the original base, completion, safe retry, expiration and unknown-run errors. Hides must participate even when no note is pushed.
+**Approved: allow one active sync per vault without blocking independent writes.** A competing sync gets a busy response even if it uses the same key or touches different paths. It cannot change or finish the active run. Editors and other independent writers can still save changes.
 
-**Open owner decisions before coding:** how to start and identify a run, store and reclaim unfinished work, retry requests and recover commit outcomes, and transition legacy clients. Rejecting legacy writes protects the guarantee but forces coordinated upgrades; a compatibility period keeps old clients working without extending the guarantee to them. Never silently downgrade a client requesting atomicity. Show exact migration SQL for approval before creating any migration file.
+At commit, compare each path the sync touches with its original base, including hides, restores and attachment-only changes. A text hash alone cannot detect an attachment replacement. If any touched path has changed independently, reject the entire sync and preserve the independent edit. Changes to unrelated paths must neither prevent the sync from committing nor disappear when it does.
+
+**Acceptance tests to add:**
+
+- Pause the first sync during an upload. Start a second sync against the same vault with the same key and a different path. Expect busy, no publication and no change to the first run. Resume the first sync and verify that only its changes appear. After it commits, retry the second sync and verify that it publishes its own change without losing the first sync's changes. In a future test update, replace the concurrent-success expectation in V1's `TestAtomicSyncCLISharedKeyCannotPublishAnotherVault` (`cmd/server/testdata/sync_cli_test.go`): its two local folders target one server vault.
+- While a sync edits one note and hides another, save an independent edit to the note being hidden. Verify the save succeeds and the sync commits neither change.
+- Repeat with the independent edit on a third, untouched note instead. Verify the sync succeeds: `latest` contains both edits and the second note is hidden.
+- Stage an attachment replacement and a hide. Independently replace the same attachment without changing the note text. Verify the sync fails, the independent bytes remain and the hide does not take effect.
+
+Distinguish runs by the same caller and bind each run to the vault and authenticated authority; a run ID is not a credential. Preserve scoped-write restrictions. Define completion and unknown-run errors. Hides must participate even when no note is pushed.
+
+**Open owner decisions before coding:** how to acquire and identify a run, define accepted operations and expiry, store and reclaim unfinished work, retry requests and recover commit outcomes, and transition legacy clients. The API remains open. Rejecting legacy writes protects the guarantee but forces coordinated upgrades; a compatibility period keeps old clients working without extending the guarantee to them. Never silently downgrade a client requesting atomicity. Show exact migration SQL for approval before creating any migration file.
 
 Agree on accounting for unfinished uploads against configured limits. `cmd/server/assets.go` currently checks the sum of recorded asset sizes (`queries.read.sql`, `SumNoteAssetsSizes`); objects staged outside that set would not count.
 
