@@ -1,6 +1,6 @@
 # Atomic sync before vault layers
 
-**Status (2026-12-25): whole-sync atomicity, the order of work and three V2 decisions are approved.** The client sends the intended changes with the final commit. After a server restart, only uncommitted runs start over. Each vault allows one active sync without blocking independent writes. These decisions are not implemented. Only V1 contract tests are authorized for now. The rest of the protocol and later designs await approval.
+**Status (2026-12-25): whole-sync atomicity, the order of work and four V2 decisions are approved.** The client sends the intended changes with the final commit. After a server restart, only uncommitted runs start over. Each vault allows one active sync without blocking independent writes. Atomic sync replaces legacy sync without a compatibility period. These decisions are not implemented. Only V1 contract tests are authorized for now. The rest of the protocol and later designs await approval.
 
 Start with V1 tests. Use the results to decide the protocol and compatibility policy with the owner in V2. Only then implement immutable versions, client changes and release isolation (V3–V5). Vault layers (L1–L3) come after the V5 acceptance checks. Assign a fresh implementer to each step. The owner and the coordinating reviewer review every PR against that step's acceptance criteria.
 
@@ -105,9 +105,26 @@ At commit, compare each path the sync touches with its original base, including 
 - Repeat with the independent edit on a third, untouched note instead. Verify the sync succeeds: `latest` contains both edits and the second note is hidden.
 - Stage an attachment replacement and a hide. Independently replace the same attachment without changing the note text. Verify the sync fails, the independent bytes remain and the hide does not take effect.
 
+**Approved: replace legacy sync in one coordinated upgrade.** No parallel sync protocol or fallback. Preserve independent writes. Test mixed, hide-only and attachment-only syncs: rejecting only `commitNotes` is too late, and a legacy hide can skip it entirely (`src/sync/execute.ts`). Verify that standalone saves still work where operations overlap.
+
+| Client / server | Legacy server | Atomic server |
+|---|---|---|
+| Legacy client | Existing behavior, no atomicity guarantee. | Reject before any sync write. Tell the user to update the client. |
+| Atomic client | Stop before writing and request a server upgrade. | Use whole-run atomic sync. |
+
+**Obsidian:** tell users to update `trip2g sync` before any incompatible sync write. A Node test ran the committed `onboarding-vault/.obsidian/plugins/trip2g/main.js` with a stubbed Obsidian host and `Notice`, not the actual UI. A loopback server returned HTTP 200 with a GraphQL upgrade error on `FetchServerHashes`. In separate runs, `syncDirectory` and `runAutoPush` both sent `X-Plugin-Version: 1.0.8` and made no further requests. The manual notice included the upgrade message followed by JSON details. Auto-push said it couldn't reach the server. Verify both paths in Obsidian; the server response alone cannot make this installed plugin show the upgrade instruction on auto-push.
+
+`X-Plugin-Version` is not a protocol check: the plugin sends it, but the CLI and browser do not (`src/main.ts`, `src/sync/cli/client.ts`, `src/sync/browser/index.ts`). Coordinate the Obsidian plugin, CLI and browser bundle with the server. Run the CLI served at `/_system/sync-cli.mjs` from the onboarding archive (`internal/case/system/synccli`). Update and test the CLI `0.3.5` pins in `.github/workflows/sync-docs.yml`, the first-push instructions in `scripts/simple-install.sh`, and the examples in `docs/en/user/cli.md`, `docs/ru/user/cli.md` and `docs/en/user/advanced.md`.
+
+**Bundled CLI loopback checks, not a choice of protocol:** for an attachment-only replacement, an upload `ErrorPayload` printed the upgrade instruction but the CLI made ten attempts and exited 0. A GraphQL error on `FetchServerHashes` printed the instruction, stopped further requests and exited 1. In a mixed edit and hide, the CLI still sent `hideNotes` with `paths` after `pushNotes` was rejected.
+
+**CLI `0.3.5` differs:** `src/sync/cli/env.ts` at that tag returns `[]` on hash discovery errors and omits `skipCommit` on uploads. Neither rejecting discovery alone nor checking `skipCommit` alone stops all legacy sync writes.
+
+**Open hide policy:** a legacy hide-only sync can send the same unversioned `hideNotes(input: {paths: …})` as standalone callers in `scripts/record-harness/seed.mjs` and `scripts/sync-perf-load.mjs`. `hideNotes` also accepts `notes` entries with a `path` and optional `expectedHash` (`internal/graph/schema.graphqls`). The `hide` change in `updateNotes` is not equivalent: it skips the remove webhooks that `hideNotes` triggers (`internal/case/updatenotes/resolve.go`, `internal/case/hidenotes/resolve.go`). How to reject legacy sync while preserving independent hides remains undecided.
+
 Distinguish runs by the same caller and bind each run to the vault and authenticated authority; a run ID is not a credential. Preserve scoped-write restrictions. Define completion and unknown-run errors. Hides must participate even when no note is pushed.
 
-**Open owner decisions before coding:** how to acquire and identify a run, define accepted operations and expiry, store and reclaim unfinished work, retry requests and recover commit outcomes, and transition legacy clients. The API remains open. Rejecting legacy writes protects the guarantee but forces coordinated upgrades; a compatibility period keeps old clients working without extending the guarantee to them. Never silently downgrade a client requesting atomicity. Show exact migration SQL for approval before creating any migration file.
+**Open owner decisions before coding:** how to distinguish sync from independent writes, acquire and identify a run, define accepted operations and expiry, store and reclaim unfinished work, retry requests and recover commit outcomes. The API remains open. Show exact migration SQL for approval before creating any migration file.
 
 Agree on accounting for unfinished uploads against configured limits. `cmd/server/assets.go` currently checks the sum of recorded asset sizes (`queries.read.sql`, `SumNoteAssetsSizes`); objects staged outside that set would not count.
 

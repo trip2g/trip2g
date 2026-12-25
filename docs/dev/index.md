@@ -18,7 +18,7 @@ trip2g is a publishing platform that transforms Obsidian markdown vaults into we
 3. Check [[architecture|Architecture]] for system design overview
 
 **Existing Team:**
-- Before changing sync commits, release snapshots or vault layers, read [[2026-12-25_atomic_sync_and_vault_layers_plan|Atomic sync before vault layers]] (V1 contract tests authorized; V2 decisions approved: intended changes at commit, fresh sync after a pre-commit server restart, one active sync per vault without blocking independent writes; remaining protocol and later designs pending approval).
+- Before changing sync commits, release snapshots or vault layers, read [[2026-12-25_atomic_sync_and_vault_layers_plan|Atomic sync before vault layers]] (V1 contract tests authorized; four V2 decisions approved: intent at commit, fresh sync after a pre-commit server restart, one active sync per vault without blocking independent writes, no legacy sync fallback; remaining design pending approval).
 - [[api-contracts|API Contracts]] - GraphQL API reference
 - [[data-models|Data Models]] - Database schema
 - [[ui-components|UI Components]] - Frontend components
