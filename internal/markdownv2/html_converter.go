@@ -25,6 +25,8 @@ var ceEmojiURLPattern = regexp.MustCompile(`^https://ce\.trip2g\.com/(\d+)\.webp
 // Matches at end of path to support any directory prefix (assets/tg_ce_*.webp, tg_ce_*.webp, etc.)
 var localCustomEmojiPattern = regexp.MustCompile(`tg_ce_(\d+)\.webp$`)
 
+const spoilerMarker = "\uE000"
+
 // extractImageAltText extracts alt text from Image node's children.
 // This replaces the deprecated node.Text(src) method for ast.Image nodes.
 func extractImageAltText(node *ast.Image, src []byte) string {
@@ -94,6 +96,7 @@ type HTMLConverter struct {
 	skipClosingTag     map[ast.Node]bool
 	unpublishedLinks   []unpublishedLink
 	isUnpublishedLink  map[ast.Node]bool
+	spoilerParents     []ast.Node
 	UnknownNodeHandler NodeHandlerFunc
 }
 
@@ -146,6 +149,7 @@ func (c *HTMLConverter) Process(nv *model.NoteView) ConverterResult {
 	c.skipClosingTag = make(map[ast.Node]bool)
 	c.isUnpublishedLink = make(map[ast.Node]bool)
 	c.unpublishedLinks = nil
+	c.spoilerParents = nil
 	c.bufStack = nil
 	c.pushBuffer() // Initialize with root buffer
 
@@ -179,13 +183,29 @@ func (c *HTMLConverter) renderNode(n ast.Node, src []byte, entering bool, res *C
 		if entering && n.HasBlankPreviousLines() {
 			c.Write("\n\n")
 		}
+		if !entering {
+			c.resolveSpoilers()
+		}
+
+	case *ast.Heading:
+		if entering {
+			if n.PreviousSibling() != nil {
+				c.Write("\n\n")
+			}
+			c.Write("<b>")
+		} else {
+			c.resolveSpoilers()
+			c.Write("</b>\n\n")
+		}
+
+	case *ast.ThematicBreak:
+		if entering {
+			c.Write("\n\n")
+		}
 
 	case *ast.Text:
 		if entering {
-			c.Write(html.EscapeString(string(node.Segment.Value(src))))
-			if node.SoftLineBreak() {
-				c.Write("\n")
-			}
+			c.writeText(node, src)
 		}
 
 	case *ast.Emphasis:
@@ -249,7 +269,7 @@ func (c *HTMLConverter) renderNode(n ast.Node, src []byte, entering bool, res *C
 
 	case *ast.List:
 		if entering && n.HasBlankPreviousLines() {
-			c.Write("\n")
+			c.Write("\n\n")
 		}
 
 	case *ast.ListItem:
@@ -257,6 +277,9 @@ func (c *HTMLConverter) renderNode(n ast.Node, src []byte, entering bool, res *C
 
 	case *ast.TextBlock:
 		// TextBlock is a container for text within list items - just pass through
+		if !entering {
+			c.resolveSpoilers()
+		}
 
 	default:
 		if c.UnknownNodeHandler != nil {
@@ -273,6 +296,43 @@ func (c *HTMLConverter) renderNode(n ast.Node, src []byte, entering bool, res *C
 	}
 
 	return ast.WalkContinue
+}
+
+// writeText writes escaped text, marking each || outside code for resolveSpoilers.
+func (c *HTMLConverter) writeText(node *ast.Text, src []byte) {
+	text := html.EscapeString(string(node.Segment.Value(src)))
+	if _, inCode := node.Parent().(*ast.CodeSpan); !inCode {
+		for range strings.Count(text, "||") {
+			c.spoilerParents = append(c.spoilerParents, node.Parent())
+		}
+		text = strings.ReplaceAll(text, "||", spoilerMarker)
+	}
+	c.Write(text)
+	if node.SoftLineBreak() || node.HardLineBreak() {
+		c.Write("\n")
+	}
+}
+
+// resolveSpoilers turns consecutive || markers with the same parent into a
+// <tg-spoiler> and leaves the rest as literal ||, so a trailing || still marks
+// an expandable blockquote.
+func (c *HTMLConverter) resolveSpoilers() {
+	if len(c.spoilerParents) == 0 {
+		return
+	}
+	parts := strings.Split(c.popBuffer(), spoilerMarker)
+	parents := c.spoilerParents
+	c.spoilerParents = nil
+	c.pushBuffer()
+	c.Write(parts[0])
+	for i := 0; i < len(parents); i++ {
+		if i+1 < len(parents) && parents[i] == parents[i+1] {
+			c.Write("<tg-spoiler>" + parts[i+1] + "</tg-spoiler>" + parts[i+2])
+			i++
+			continue
+		}
+		c.Write("||" + parts[i+1])
+	}
 }
 
 // renderBlockquote collects the quote content in its own buffer and wraps it

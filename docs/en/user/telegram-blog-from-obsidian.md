@@ -74,7 +74,9 @@ What you write in Obsidian and what Telegram shows:
 | ` ```python ... ``` ` | code block |
 | `> quote` | blockquote |
 | `> quote\|\|` | collapsible blockquote |
-| `==spoiler==` | spoiler |
+| `\|\|spoiler\|\|` or `==spoiler==` | spoiler |
+| `## Heading` | bold line |
+| `---` | empty line |
 | `<u>underline</u>` | underline |
 | `[text](url)` | link |
 | `[[published-note]]` | link to the note's page |

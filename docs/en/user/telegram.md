@@ -307,13 +307,18 @@ Write in Markdown — the service converts it to Telegram formatting.
 | Strikethrough | `~~strikethrough~~` |
 | Inline code | `` `code` `` |
 | Underline | `<u>underline</u>` |
-| Spoiler | `==spoiler==` |
+| Spoiler | `\|\|spoiler\|\|` or `==spoiler==` |
 | Code block | ` ```python ... ``` ` |
 | Blockquote | `> quote` |
 | Collapsible blockquote | `> quote||` |
+| Heading | `## Heading` → a bold line followed by an empty line |
+| Horizontal rule | `---` → an empty line between blocks |
+| Line break inside a paragraph | two trailing spaces or `\` at the end of the line |
 | Link | `[text](https://example.com)` |
 | Wikilink to published note | `[[note-name]]` → becomes a link |
 | Wikilink to unpublished note | `[[note-name]]` → becomes underlined text |
+
+A `||` at the very end of a blockquote makes it collapsible; a pair of `||` inside it is still a spoiler, so `> a ||b|| c||` is a collapsible quote with a spoiler in it. Several empty lines in a row become one.
 
 When a wikilink points to an unpublished note that has a scheduled `telegram_publish_at`, the system appends a "Coming soon" block to the post automatically.
 

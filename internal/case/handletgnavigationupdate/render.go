@@ -38,15 +38,7 @@ func RenderNote(noteViews *model.NoteViews, pathID int64, stack []int64, botLink
 			Label: resolved.Title,
 		}, nil
 	})
-	converter.UnknownNodeHandler = func(c *markdownv2.HTMLConverter, n ast.Node, src []byte, entering bool) (ast.WalkStatus, bool) {
-		if _, ok := n.(*ast.Heading); ok {
-			if entering {
-				c.Write("<b>")
-			} else {
-				c.Write("</b>\n")
-			}
-			return ast.WalkContinue, true
-		}
+	converter.UnknownNodeHandler = func(*markdownv2.HTMLConverter, ast.Node, []byte, bool) (ast.WalkStatus, bool) {
 		return ast.WalkContinue, true
 	}
 
