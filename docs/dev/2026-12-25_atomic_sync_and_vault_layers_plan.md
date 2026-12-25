@@ -1,6 +1,6 @@
 # Atomic sync before vault layers
 
-**Status (2026-12-25): whole-sync atomicity and the order of work are approved. Only V1 contract tests are authorized now. The protocol and later designs are pending approval.**
+**Status (2026-12-25): whole-sync atomicity, the order of work and four V2 decisions are approved.** The client sends the intended changes with the final commit. After a server restart, only uncommitted runs start over. Each vault allows one active sync without blocking independent writes. Atomic sync replaces legacy sync without a compatibility period. These decisions are not implemented. Only V1 contract tests are authorized for now. The rest of the protocol and later designs await approval.
 
 Start with V1 tests. Use the results to decide the protocol and compatibility policy with the owner in V2. Only then implement immutable versions, client changes and release isolation (V3–V5). Vault layers (L1–L3) come after the V5 acceptance checks. Assign a fresh implementer to each step. The owner and the coordinating reviewer review every PR against that step's acceptance criteria.
 
@@ -82,9 +82,49 @@ npm test -- --config vitest.contract.config.ts
 
 ### V2. Agree on the protocol and compatibility boundary
 
-A run must be distinguishable from another run by the same caller. Bind it to the vault and authenticated authority; a run ID is not a credential. Preserve scoped-write restrictions. Define start, accepted operations, conflict detection against the original base, completion, safe retry, expiration and unknown-run errors. Hides must participate even when no note is pushed. A missing local ZIP can legitimately mean an inactive declaration; a selected upload that failed must stop the run. The server cannot infer the difference from a legacy commit request.
+**Approved: send the intended changes with the final commit, not in a separate upfront declaration.** The client builds the list from what it selects, independently of which requests succeed. It covers note and layout text changes, restores, hides and selected attachments, including changes to attachments alone. Each selected attachment identifies the owning note or layout, the reference in that file and the expected content hash. The server checks the whole run against the list before publishing anything. A mismatch rejects the entire run.
 
-**Owner decisions before coding:** choose how the client declares a run and completion, how unfinished work is kept and reclaimed, and the transition for legacy clients. An explicit run with a final commit can keep incremental uploads; a complete change manifest can verify omissions but requires describing the full intent. Temporary drafts that expire on restart simplify recovery but require retransmission; durable drafts need recovery and cleanup. Rejecting legacy writes protects the guarantee but forces coordinated upgrades; a compatibility period keeps old clients working without extending the guarantee to them. Never silently downgrade a client requesting atomicity. Show exact migration SQL for approval before creating any migration file.
+The client discovers references as it goes (`src/sync/execute.ts`), including for unchanged text. A missing local ZIP can legitimately leave a declaration inactive. Once the client selects a ZIP for upload, a failed upload must stop the run, not turn into allowed absence. In the V1 test `TestAtomicSyncCLIRejectedSecondUploadPreservesBase` (`cmd/server/testdata/sync_cli_test.go`), HTTP 413 stops the second upload before it reaches the application. Today's `commitNotes` receives no list (`internal/case/commitnotes/resolve.go`), so the server cannot distinguish those cases. The new check can verify only the intent the client declares, not the contents of the local vault.
+
+**Acceptance test to add:** change a note, hide another and select two attachments. Accept the first upload, reject the second with 413, then simulate a faulty client that submits the final commit anyway, listing both attachments. The server must reject the commit and leave `latest` unchanged: the old text remains, the other note stays visible and the first upload adds no link. An older attachment at the same reference with a different hash must not satisfy the check.
+
+**Approved: after a server restart, start a new sync instead of resuming an uncommitted run.** The server must reject requests for the abandoned run without reopening it. The new sync may need to retransmit files. The server must automatically reclaim abandoned work and its share of the upload quota without deleting objects still in use.
+
+A lost commit reply does not mean the run was uncommitted. If the server accepted the commit before restarting, recovery must still establish that outcome. Never replay the local changes blindly: another writer may already have changed the same files.
+
+**Acceptance test to add:** restart the server after the first of two uploads, before commit. Verify that `latest` is unchanged and that both the second upload and a commit for the old run are rejected. Start a fresh sync and verify it can publish the complete change. Then restart after accepting a commit but before delivering its reply. Recovery must recognize the accepted commit without publishing it again or overwriting a later edit.
+
+**Approved: allow one active sync per vault without blocking independent writes.** A competing sync gets a busy response even if it uses the same key or touches different paths. It cannot change or finish the active run. Editors and other independent writers can still save changes.
+
+At commit, compare each path the sync touches with its original base, including hides, restores and attachment-only changes. A text hash alone cannot detect an attachment replacement. If any touched path has changed independently, reject the entire sync and preserve the independent edit. Changes to unrelated paths must neither prevent the sync from committing nor disappear when it does.
+
+**Acceptance tests to add:**
+
+- Pause the first sync during an upload. Start a second sync against the same vault with the same key and a different path. Expect busy, no publication and no change to the first run. Resume the first sync and verify that only its changes appear. After it commits, retry the second sync and verify that it publishes its own change without losing the first sync's changes. In a future test update, replace the concurrent-success expectation in V1's `TestAtomicSyncCLISharedKeyCannotPublishAnotherVault` (`cmd/server/testdata/sync_cli_test.go`): its two local folders target one server vault.
+- While a sync edits one note and hides another, save an independent edit to the note being hidden. Verify the save succeeds and the sync commits neither change.
+- Repeat with the independent edit on a third, untouched note instead. Verify the sync succeeds: `latest` contains both edits and the second note is hidden.
+- Stage an attachment replacement and a hide. Independently replace the same attachment without changing the note text. Verify the sync fails, the independent bytes remain and the hide does not take effect.
+
+**Approved: replace legacy sync in one coordinated upgrade.** No parallel sync protocol or fallback. Preserve independent writes. Test mixed, hide-only and attachment-only syncs: rejecting only `commitNotes` is too late, and a legacy hide can skip it entirely (`src/sync/execute.ts`). Verify that standalone saves still work where operations overlap.
+
+| Client / server | Legacy server | Atomic server |
+|---|---|---|
+| Legacy client | Existing behavior, no atomicity guarantee. | Reject before any sync write. Tell the user to update the client. |
+| Atomic client | Stop before writing and request a server upgrade. | Use whole-run atomic sync. |
+
+**Obsidian:** tell users to update `trip2g sync` before any incompatible sync write. A Node test ran the committed `onboarding-vault/.obsidian/plugins/trip2g/main.js` with a stubbed Obsidian host and `Notice`, not the actual UI. A loopback server returned HTTP 200 with a GraphQL upgrade error on `FetchServerHashes`. In separate runs, `syncDirectory` and `runAutoPush` both sent `X-Plugin-Version: 1.0.8` and made no further requests. The manual notice included the upgrade message followed by JSON details. Auto-push said it couldn't reach the server. Verify both paths in Obsidian; the server response alone cannot make this installed plugin show the upgrade instruction on auto-push.
+
+`X-Plugin-Version` is not a protocol check: the plugin sends it, but the CLI and browser do not (`src/main.ts`, `src/sync/cli/client.ts`, `src/sync/browser/index.ts`). Coordinate the Obsidian plugin, CLI and browser bundle with the server. Run the CLI served at `/_system/sync-cli.mjs` from the onboarding archive (`internal/case/system/synccli`). Update and test the CLI `0.3.5` pins in `.github/workflows/sync-docs.yml`, the first-push instructions in `scripts/simple-install.sh`, and the examples in `docs/en/user/cli.md`, `docs/ru/user/cli.md` and `docs/en/user/advanced.md`.
+
+**Bundled CLI loopback checks, not a choice of protocol:** for an attachment-only replacement, an upload `ErrorPayload` printed the upgrade instruction but the CLI made ten attempts and exited 0. A GraphQL error on `FetchServerHashes` printed the instruction, stopped further requests and exited 1. In a mixed edit and hide, the CLI still sent `hideNotes` with `paths` after `pushNotes` was rejected.
+
+**CLI `0.3.5` differs:** `src/sync/cli/env.ts` at that tag returns `[]` on hash discovery errors and omits `skipCommit` on uploads. Neither rejecting discovery alone nor checking `skipCommit` alone stops all legacy sync writes.
+
+**Open hide policy:** a legacy hide-only sync can send the same unversioned `hideNotes(input: {paths: …})` as standalone callers in `scripts/record-harness/seed.mjs` and `scripts/sync-perf-load.mjs`. `hideNotes` also accepts `notes` entries with a `path` and optional `expectedHash` (`internal/graph/schema.graphqls`). The `hide` change in `updateNotes` is not equivalent: it skips the remove webhooks that `hideNotes` triggers (`internal/case/updatenotes/resolve.go`, `internal/case/hidenotes/resolve.go`). How to reject legacy sync while preserving independent hides remains undecided.
+
+Distinguish runs by the same caller and bind each run to the vault and authenticated authority; a run ID is not a credential. Preserve scoped-write restrictions. Define completion and unknown-run errors. Hides must participate even when no note is pushed.
+
+**Open owner decisions before coding:** how to distinguish sync from independent writes, acquire and identify a run, define accepted operations and expiry, store and reclaim unfinished work, retry requests and recover commit outcomes. The API remains open. Show exact migration SQL for approval before creating any migration file.
 
 Agree on accounting for unfinished uploads against configured limits. `cmd/server/assets.go` currently checks the sum of recorded asset sizes (`queries.read.sql`, `SumNoteAssetsSizes`); objects staged outside that set would not count.
 
