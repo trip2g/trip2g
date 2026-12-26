@@ -1,0 +1,5 @@
+{
+  "Replace": {
+    "cmd/server/sync_cli_test.go": "cmd/server/testdata/sync_cli_test.go"
+  }
+}
