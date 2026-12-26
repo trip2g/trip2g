@@ -167,7 +167,11 @@ func serveJSONRPC(ctx context.Context, env Env, rpcReq Request, httpReq *http.Re
 	}
 	setNormalizedBody(httpReq, rpcReq)
 
-	rec := serveMessage(ctx, env, initResult, toolScope(rpcReq), httpReq)
+	scope := toolScope(rpcReq)
+	rec := serveMessage(ctx, env, initResult, scope, httpReq)
+	if len(rec.body) > model.FederationMaxResponseBody && (scope == "list_notes" || scope == "federated_list_notes") {
+		return fitListTransport(rpcReq.ID, rec.body)
+	}
 
 	if restored, ok := restoreUnhandledMethod(rec.body, rpcReq); ok {
 		return jsonAnswer(restored)

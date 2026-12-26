@@ -15,6 +15,7 @@ import (
 )
 
 type federationMock struct {
+	listNotesFunc         func() appmodel.FederationResult
 	searchFunc            func(ctx context.Context, params appmodel.MCPSearchParams) (appmodel.FederationResult, error)
 	federatedSearchFunc   func(ctx context.Context, params appmodel.MCPSearchParams) (appmodel.FederationResult, error)
 	noteHTMLFunc          func(ctx context.Context, params appmodel.MCPNoteHTMLParams) (appmodel.FederationResult, error)
@@ -28,7 +29,7 @@ type federationMock struct {
 }
 
 func (m *federationMock) ListNotes(context.Context, appmodel.MCPListNotesParams) (appmodel.FederationResult, error) {
-	panic("unexpected ListNotes call")
+	return m.listNotesFunc(), nil
 }
 
 func (m *federationMock) FederatedListNotes(context.Context, appmodel.MCPListNotesParams) (appmodel.FederationResult, error) {
@@ -520,4 +521,48 @@ func TestFederatedSingleKBCallTimesOut(t *testing.T) {
 
 	require.NotNil(t, resp.Error, "an unanswered peer must surface as an error, not a result")
 	require.Less(t, time.Since(start), peerSilence, "the hop must give up on its own deadline")
+}
+
+func TestFederatedListPeerResponse(t *testing.T) {
+	for _, tc := range []struct {
+		name, data         string
+		toolError, invalid bool
+	}{
+		{"missing payload", "", false, true},
+		{"malformed JSON", `{"notes":`, false, true},
+		{"missing notes", `{"next_cursor":"x"}`, false, true},
+		{"null notes", `{"notes":null}`, false, true},
+		{"wrong structure", `{"notes":{}}`, false, true},
+		{"tool error", "", true, false},
+		{"not configured", `{"status":"federation_not_configured","kb_id":"base"}`, false, false},
+		{"empty", `{"notes":[]}`, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			env := goldenEnv()
+			env.FederationClientFunc = func(context.Context, string) (appmodel.Federation, error) {
+				return &federationMock{listNotesFunc: func() appmodel.FederationResult {
+					return appmodel.FederationResult{
+						StructuredContent: json.RawMessage(tc.data),
+						IsError:           tc.toolError,
+						Content:           []appmodel.FederationContent{{Type: "text", Text: "peer reply"}},
+					}
+				}}, nil
+			}
+			resp := callTool(t, env, "federated_list_notes", `{"kb_id":"peer"}`)
+			if tc.invalid {
+				require.NotNil(t, resp.Error)
+				require.Contains(t, resp.Error.Message, "Invalid list_notes response")
+				return
+			}
+			require.Nil(t, resp.Error)
+			result := resp.Result.(mcp.CallToolResult)
+			require.Equal(t, tc.toolError, result.IsError)
+			if tc.toolError {
+				require.Equal(t, "peer reply", result.Content[0].Text)
+			}
+			if tc.name == "not configured" {
+				require.Equal(t, "federation_not_configured", decodePayload[mcp.FederationStatusPayload](t, result).Status)
+			}
+		})
+	}
 }

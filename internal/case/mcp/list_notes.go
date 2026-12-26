@@ -203,7 +203,7 @@ func handleListNotes(ctx context.Context, env Env, id any, raw json.RawMessage) 
 			URL: views.ResolveFullURL(note, env.PublicURL()), Href: note.PermalinkEncoded(),
 		}
 	}
-	return listNotesResponse(id, len(visible), next, card)
+	return listNotesResponse(id, len(visible), next, card, model.FederationMaxResponseBody)
 }
 
 func notePreview(note *model.NoteView) string {
@@ -320,8 +320,7 @@ func (page ListNotesPayload) response(id any, count int, body string) Response {
 	return successResponse(id, structuredToolResult(text, page))
 }
 
-func listNotesResponse(id any, count int, next string, card func(int) ListedNote) Response {
-	const longestFederationID = "-9223372036854775808"
+func listNotesResponse(id any, count int, next string, card func(int) ListedNote, budget int) Response {
 	var used int
 	page := ListNotesPayload{Notes: make([]ListedNote, 0, count)}
 	var body strings.Builder
@@ -332,7 +331,7 @@ func listNotesResponse(id any, count int, next string, card func(int) ListedNote
 			cursor = listPosition{item.UpdatedAt, item.NoteID}.encode()
 		}
 		frame := ListNotesPayload{Notes: []ListedNote{}, NextCursor: cursor}
-		envelope, frameErr := json.Marshal(frame.response(longestFederationID, i+1, ""))
+		envelope, frameErr := json.Marshal(frame.response(id, i+1, "").Result)
 		data, itemErr := json.Marshal(item)
 		text := item.text()
 		escaped, textErr := json.Marshal(text)
@@ -343,7 +342,7 @@ func listNotesResponse(id any, count int, next string, card func(int) ListedNote
 		if i > 0 {
 			used += len(",")
 		}
-		if used+len(envelope) > model.FederationMaxResponseBody {
+		if used+len(envelope) > budget {
 			if i == 0 {
 				return errorResponse(id, ErrCodeInternal, "A note does not fit in the 1 MiB list response")
 			}
@@ -354,4 +353,47 @@ func listNotesResponse(id any, count int, next string, card func(int) ListedNote
 		body.WriteString(text)
 	}
 	return page.response(id, len(page.Notes), body.String())
+}
+
+// Only an overflowing SDK envelope needs a second pass. Keep its metadata
+// and repage the already authorized cards without calling the peer again.
+func fitListTransport(id any, wire []byte) rpcAnswer {
+	failure := jsonAnswer(errorResponse(id, ErrCodeInternal, "A note does not fit in the 1 MiB list response"))
+	if len(failure.body) > model.FederationMaxResponseBody {
+		return jsonAnswer(errorResponse(nil, ErrCodeInvalidRequest, "Request ID too large"))
+	}
+	var envelope struct {
+		ID     json.RawMessage            `json:"id"`
+		Result map[string]json.RawMessage `json:"result"`
+	}
+	if json.Unmarshal(wire, &envelope) != nil {
+		return failure
+	}
+	fields := envelope.Result
+	var page ListNotesPayload
+	if json.Unmarshal(fields["structuredContent"], &page) != nil || len(page.Notes) < 2 {
+		return failure
+	}
+	original, err := json.Marshal(map[string]json.RawMessage{
+		"content":           fields["content"],
+		"structuredContent": fields["structuredContent"],
+	})
+	if err != nil {
+		return failure
+	}
+	budget := model.FederationMaxResponseBody - (len(wire) - len(original))
+	card := func(i int) ListedNote { return page.Notes[i] }
+	resp := listNotesResponse(id, len(page.Notes), page.NextCursor, card, budget)
+	if resp.Error != nil {
+		return failure
+	}
+	data, err := json.Marshal(resp.Result)
+	if err != nil || json.Unmarshal(data, &fields) != nil {
+		return failure
+	}
+	answer := jsonAnswer(successResponse(envelope.ID, fields))
+	if len(answer.body) > model.FederationMaxResponseBody {
+		return failure
+	}
+	return answer
 }

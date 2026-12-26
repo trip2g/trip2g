@@ -198,3 +198,56 @@ func TestFederatedListNotesFailsWhenOneCardCannotFit(t *testing.T) {
 		require.Nil(t, resp.Result)
 	}
 }
+
+func TestListNotesTransportBoundary(t *testing.T) {
+	for _, modern := range []bool{false, true} {
+		t.Run("modern="+strconv.FormatBool(modern), func(t *testing.T) {
+			env := largeCatalogue(t, 1, 8)
+			note := env.LiveNoteViews().List[0]
+			params := json.RawMessage(`{"name":"list_notes","arguments":{}}`)
+			if modern {
+				params = json.RawMessage(`{"name":"list_notes","arguments":{},` + discoverMeta[1:])
+			}
+			req := mcp.Request{JSONRPC: "2.0", Method: "tools/call", Params: params, ID: strings.Repeat("x", 64)}
+			call := func() (mcp.Response, int) {
+				ctx := buildMCPFasthttpCtx(marshalMCPRequest(req), "")
+				if modern {
+					ctx.Request.Header.Set("MCP-Protocol-Version", "2026-07-28")
+					ctx.Request.Header.Set("Mcp-Name", "list_notes")
+				}
+				request := wiredRequest(ctx, env, nil)
+				defer appreq.Release(request)
+				_, err := (&mcp.Endpoint{}).Handle(request)
+				require.NoError(t, err)
+				wire := ctx.Response.Body()
+				require.LessOrEqual(t, len(wire), catalogueWireLimit)
+				return decodeMCPResponse(t, req, wire), len(wire)
+			}
+			resp, initial := call()
+			require.Nil(t, resp.Error)
+			note.Title += strings.Repeat("x", (catalogueWireLimit-initial)/2)
+			resp, size := call()
+			require.Nil(t, resp.Error)
+			require.GreaterOrEqual(t, size, catalogueWireLimit-1)
+			note.Title += "x"
+			resp, _ = call()
+			require.NotNil(t, resp.Error)
+			require.Contains(t, resp.Error.Message, "1 MiB")
+
+			env = largeCatalogue(t, 2, 8)
+			resp, initial = call()
+			require.Nil(t, resp.Error)
+			env.LiveNoteViews().PathMap["1.md"].Title += strings.Repeat("x", (catalogueWireLimit-initial)/2+1)
+			resp, _ = call()
+			require.Nil(t, resp.Error)
+			page := decodePayload[cataloguePage](t, resp.Result.(mcp.CallToolResult))
+			require.Len(t, page.Notes, 1)
+			require.EqualValues(t, 2, page.Notes[0].ID)
+			require.NotEmpty(t, page.Next)
+			last, _ := listPage(t, env, "list_notes", `{"cursor":"`+page.Next+`"}`)
+			require.Len(t, last.Notes, 1)
+			require.EqualValues(t, 1, last.Notes[0].ID)
+			require.Empty(t, last.Next)
+		})
+	}
+}

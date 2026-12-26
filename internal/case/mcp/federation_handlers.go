@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -229,6 +230,16 @@ func handleFederatedSimilar(ctx context.Context, env Env, id any, argsRaw json.R
 	})
 }
 
+type listRouteKey struct{}
+
+func CheckFederationRoute(ctx context.Context, views *model.NoteViews, id string) error {
+	target, ok := ctx.Value(listRouteKey{}).(*model.MCPFederationNote)
+	if ok && (target.ID != id || !uniqueListRoute(views, target)) {
+		return errors.New("federation route changed")
+	}
+	return nil
+}
+
 func uniqueListRoute(views *model.NoteViews, target *model.MCPFederationNote) bool {
 	if views == nil {
 		return false
@@ -263,6 +274,7 @@ func handleFederatedListNotes(ctx context.Context, env Env, id any, raw json.Raw
 	if !uniqueListRoute(env.LatestNoteViews(), target.kb) {
 		return errorResponse(id, ErrCodeInvalidParams, "kb_id does not identify a unique route")
 	}
+	ctx = context.WithValue(ctx, listRouteKey{}, target.kb)
 	result, errResp := callResolvedKB(ctx, env, id, target, func(client model.Federation, rest string) (model.FederationResult, error) {
 		params := args.MCPListNotesParams
 		params.KBID = rest
@@ -274,10 +286,19 @@ func handleFederatedListNotes(ctx context.Context, env Env, id any, raw json.Raw
 	if errResp != nil {
 		return *errResp
 	}
-	var page ListNotesPayload
-	err := json.Unmarshal(result.StructuredContent, &page)
-	if result.IsError || err != nil || page.Notes == nil {
+	if result.IsError {
 		return successResponse(id, federationResultToToolResult(result))
+	}
+	var page struct {
+		ListNotesPayload
+		Status string `json:"status"`
+	}
+	err := json.Unmarshal(result.StructuredContent, &page)
+	if err == nil && page.Status == "federation_not_configured" {
+		return successResponse(id, federationResultToToolResult(result))
+	}
+	if err != nil || page.Notes == nil {
+		return errorResponse(id, ErrCodeInternal, "Invalid list_notes response from peer")
 	}
 	base := strings.TrimRight(env.PublicURL(), "/")
 	card := func(i int) ListedNote {
@@ -289,7 +310,7 @@ func handleFederatedListNotes(ctx context.Context, env Env, id any, raw json.Raw
 		}
 		return item
 	}
-	return listNotesResponse(id, len(page.Notes), page.NextCursor, card)
+	return listNotesResponse(id, len(page.Notes), page.NextCursor, card, model.FederationMaxResponseBody)
 }
 
 func handleFederatedNoteHTML(ctx context.Context, env Env, id any, argsRaw json.RawMessage) Response {
