@@ -18,6 +18,8 @@ import (
 // kept verbatim rather than generated.
 
 var reservedMCPTools = map[string]bool{ //nolint:gochecknoglobals // immutable set of built-in tool names
+	"list_notes":                true,
+	"federated_list_notes":      true,
 	"search":                    true,
 	"similar":                   true,
 	"note_html":                 true,
@@ -66,7 +68,26 @@ func staticTools(ctx context.Context, env Env) []Tool { //nolint:funlen // flat 
 		Type:        "boolean",
 		Description: "When a section comes back in full, also return the frontmatter keys the note shares, as JSON.",
 	}
+	listFields := map[string]Property{
+		"path_prefix":    {Type: "string", Description: "Literal, case-sensitive vault path prefix, e.g. docs/."},
+		"updated_since":  {Type: "string", Description: "Include versions created on the server at or after this RFC3339 time."},
+		"updated_before": {Type: "string", Description: "Include versions created before this RFC3339 time."},
+		"limit":          {Type: "integer", Description: "Page size: 1 to 200, default 50."},
+		"cursor":         {Type: "string", Description: "Use next_cursor from the previous page with the same base and filters."},
+	}
+	remoteListFields := maps.Clone(listFields)
+	remoteListFields["kb_id"] = kbID
 	tools := []Tool{
+		{
+			Name:        "list_notes",
+			Description: "Browse searchable notes without a query, newest current version first. Read a note with note_html(path).",
+			InputSchema: &InputSchema{Type: "object", Properties: listFields},
+		},
+		{
+			Name:        "federated_list_notes",
+			Description: "Browse one connected base as with list_notes. Read with federated_note_html(kb_id, path).",
+			InputSchema: &InputSchema{Type: "object", Properties: remoteListFields, Required: []string{"kb_id"}},
+		},
 		{
 			Name: "search",
 			Description: "Search the notes. Each result has note_path and matches with a breadcrumb, toc_path, match_id and section_url. " +

@@ -232,9 +232,10 @@ type NoteView struct {
 	Title string
 	HasH1 bool // true if note content starts with an H1 heading (used as title)
 
-	PathID    int64
-	VersionID int64
-	CreatedAt time.Time
+	PathID           int64
+	VersionID        int64
+	VersionCreatedAt time.Time `json:"-"`
+	CreatedAt        time.Time
 
 	Content []byte
 	HTML    template.HTML

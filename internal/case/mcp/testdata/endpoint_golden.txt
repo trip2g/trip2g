@@ -307,6 +307,42 @@ HTTP 200 application/json
         "name": "federated_instructions"
       },
       {
+        "description": "Browse one connected base as with list_notes. Read with federated_note_html(kb_id, path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "kb_id": {
+              "type": "string",
+              "description": "Connected base id; a nested base is 'peer/base', up to 3 levels."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          },
+          "required": [
+            "kb_id"
+          ]
+        },
+        "name": "federated_list_notes"
+      },
+      {
         "description": "Read a note in a connected base, as note_html does.",
         "inputSchema": {
           "type": "object",
@@ -446,6 +482,35 @@ HTTP 200 application/json
           "type": "object"
         },
         "name": "instructions"
+      },
+      {
+        "description": "Browse searchable notes without a query, newest current version first. Read a note with note_html(path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          }
+        },
+        "name": "list_notes"
       },
       {
         "description": "Read a note: whole by path, one section with toc_path, or the passage around a search hit with match_id.",
@@ -707,6 +772,42 @@ HTTP 200 application/json
         "name": "federated_instructions"
       },
       {
+        "description": "Browse one connected base as with list_notes. Read with federated_note_html(kb_id, path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "kb_id": {
+              "type": "string",
+              "description": "Connected base id; a nested base is 'peer/base', up to 3 levels."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          },
+          "required": [
+            "kb_id"
+          ]
+        },
+        "name": "federated_list_notes"
+      },
+      {
         "description": "Read a note in a connected base, as note_html does.",
         "inputSchema": {
           "type": "object",
@@ -879,6 +980,35 @@ HTTP 200 application/json
           "type": "object"
         },
         "name": "instructions"
+      },
+      {
+        "description": "Browse searchable notes without a query, newest current version first. Read a note with note_html(path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          }
+        },
+        "name": "list_notes"
       },
       {
         "description": "Read a note: whole by path, one section with toc_path, or the passage around a search hit with match_id.",
@@ -1146,6 +1276,42 @@ HTTP 200 application/json
         "name": "federated_instructions"
       },
       {
+        "description": "Browse one connected base as with list_notes. Read with federated_note_html(kb_id, path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "kb_id": {
+              "type": "string",
+              "description": "Connected base id; a nested base is 'peer/base', up to 3 levels."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          },
+          "required": [
+            "kb_id"
+          ]
+        },
+        "name": "federated_list_notes"
+      },
+      {
         "description": "Read a note in a connected base, as note_html does.",
         "inputSchema": {
           "type": "object",
@@ -1285,6 +1451,35 @@ HTTP 200 application/json
           "type": "object"
         },
         "name": "instructions"
+      },
+      {
+        "description": "Browse searchable notes without a query, newest current version first. Read a note with note_html(path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          }
+        },
+        "name": "list_notes"
       },
       {
         "description": "Read a note: whole by path, one section with toc_path, or the passage around a search hit with match_id.",
@@ -2272,6 +2467,42 @@ HTTP 200 application/json
         "name": "federated_instructions"
       },
       {
+        "description": "Browse one connected base as with list_notes. Read with federated_note_html(kb_id, path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "kb_id": {
+              "type": "string",
+              "description": "Connected base id; a nested base is 'peer/base', up to 3 levels."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          },
+          "required": [
+            "kb_id"
+          ]
+        },
+        "name": "federated_list_notes"
+      },
+      {
         "description": "Read a note in a connected base, as note_html does.",
         "inputSchema": {
           "type": "object",
@@ -2411,6 +2642,35 @@ HTTP 200 application/json
           "type": "object"
         },
         "name": "instructions"
+      },
+      {
+        "description": "Browse searchable notes without a query, newest current version first. Read a note with note_html(path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          }
+        },
+        "name": "list_notes"
       },
       {
         "description": "Read a note: whole by path, one section with toc_path, or the passage around a search hit with match_id.",
@@ -2672,6 +2932,42 @@ HTTP 200 application/json
         "name": "federated_instructions"
       },
       {
+        "description": "Browse one connected base as with list_notes. Read with federated_note_html(kb_id, path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "kb_id": {
+              "type": "string",
+              "description": "Connected base id; a nested base is 'peer/base', up to 3 levels."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          },
+          "required": [
+            "kb_id"
+          ]
+        },
+        "name": "federated_list_notes"
+      },
+      {
         "description": "Read a note in a connected base, as note_html does.",
         "inputSchema": {
           "type": "object",
@@ -2811,6 +3107,35 @@ HTTP 200 application/json
           "type": "object"
         },
         "name": "instructions"
+      },
+      {
+        "description": "Browse searchable notes without a query, newest current version first. Read a note with note_html(path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          }
+        },
+        "name": "list_notes"
       },
       {
         "description": "Read a note: whole by path, one section with toc_path, or the passage around a search hit with match_id.",
@@ -3083,6 +3408,42 @@ HTTP 200 application/json
         "name": "federated_instructions"
       },
       {
+        "description": "Browse one connected base as with list_notes. Read with federated_note_html(kb_id, path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "kb_id": {
+              "type": "string",
+              "description": "Connected base id; a nested base is 'peer/base', up to 3 levels."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          },
+          "required": [
+            "kb_id"
+          ]
+        },
+        "name": "federated_list_notes"
+      },
+      {
         "description": "Read a note in a connected base, as note_html does.",
         "inputSchema": {
           "type": "object",
@@ -3222,6 +3583,35 @@ HTTP 200 application/json
           "type": "object"
         },
         "name": "instructions"
+      },
+      {
+        "description": "Browse searchable notes without a query, newest current version first. Read a note with note_html(path).",
+        "inputSchema": {
+          "type": "object",
+          "properties": {
+            "cursor": {
+              "type": "string",
+              "description": "Use next_cursor from the previous page with the same base and filters."
+            },
+            "limit": {
+              "type": "integer",
+              "description": "Page size: 1 to 200, default 50."
+            },
+            "path_prefix": {
+              "type": "string",
+              "description": "Literal, case-sensitive vault path prefix, e.g. docs/."
+            },
+            "updated_before": {
+              "type": "string",
+              "description": "Include versions created before this RFC3339 time."
+            },
+            "updated_since": {
+              "type": "string",
+              "description": "Include versions created on the server at or after this RFC3339 time."
+            }
+          }
+        },
+        "name": "list_notes"
       },
       {
         "description": "Read a note: whole by path, one section with toc_path, or the passage around a search hit with match_id.",

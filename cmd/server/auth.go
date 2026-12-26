@@ -86,6 +86,11 @@ func (a *app) CanReadNote(ctx context.Context, note *model.NoteView) (bool, erro
 	return canreadnote.Resolve(ctx, a, note)
 }
 
+func (a *app) NoteCanRead(ctx context.Context) (func(note *model.NoteView) bool, error) {
+	read, _, err := canreadnote.NewReader(ctx, a)
+	return read, err
+}
+
 func (a *app) CurrentAdminUserToken(ctx context.Context) (*usertoken.Data, error) {
 	req, err := appreq.FromCtx(ctx)
 	if err != nil {

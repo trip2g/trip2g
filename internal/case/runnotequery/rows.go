@@ -84,11 +84,7 @@ func (r *rowNotes) RowNote(data json.RawMessage) (*appmodel.NoteView, error) {
 		return nil, nil
 	}
 
-	canRead, err := r.read(note)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check note access: %w", err)
-	}
-	if !canRead {
+	if !r.read(note) {
 		return nil, nil
 	}
 	return note, nil

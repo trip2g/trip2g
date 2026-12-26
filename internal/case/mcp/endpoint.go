@@ -167,7 +167,11 @@ func serveJSONRPC(ctx context.Context, env Env, rpcReq Request, httpReq *http.Re
 	}
 	setNormalizedBody(httpReq, rpcReq)
 
-	rec := serveMessage(ctx, env, initResult, toolScope(rpcReq), httpReq)
+	scope := toolScope(rpcReq)
+	rec := serveMessage(ctx, env, initResult, scope, httpReq)
+	if len(rec.body) > model.FederationMaxResponseBody && (scope == "list_notes" || scope == "federated_list_notes") {
+		return fitListTransport(rpcReq.ID, rec.body)
+	}
 
 	if restored, ok := restoreUnhandledMethod(rec.body, rpcReq); ok {
 		return jsonAnswer(restored)
@@ -483,6 +487,7 @@ Client config (Claude Desktop / Claude Code / Cursor / Copilot / Gemini CLI):
   }
 
 Tools:
+  list_notes, federated_list_notes — browse this base or one kb_id, newest first.
   search, note_html, expand, similar — search this base and read it, whole notes
     or one section at a time (toc_path), or one chunk (match_id).
   federated_search, federated_note_html, federated_expand, federated_similar,

@@ -52,6 +52,7 @@ type Env interface {
 	LatestNoteChunks() []model.NoteChunk
 	LiveNoteChunks() []model.NoteChunk
 	LiveNoteViews() *model.NoteViews
+	NoteCanRead(ctx context.Context) (func(note *model.NoteView) bool, error)
 	OpenAI() *openai.Client
 	SiteConfig(ctx context.Context) model.SiteConfig
 	PublicURL() string
@@ -211,6 +212,8 @@ type toolHandler func(ctx context.Context, env Env, id any, argsRaw json.RawMess
 // here or inside the handler), while listing is filtered separately.
 func builtinToolHandlers() map[string]toolHandler {
 	return map[string]toolHandler{
+		"list_notes":                handleListNotes,
+		"federated_list_notes":      handleFederatedListNotes,
 		"search":                    handleSearch,
 		"similar":                   handleSimilar,
 		"note_html":                 handleNoteHTML,
@@ -264,6 +267,10 @@ func resolveSearchLimits(log logger.Logger, limit, detailLimit int) (int, int) {
 	return limit, detailLimit
 }
 
+func useLatestSearchCorpus(ctx context.Context, env Env) bool {
+	return env.SiteConfig(ctx).ShowDraftVersions || mcpAPIKeyAuthed(ctx)
+}
+
 func handleSearch(ctx context.Context, env Env, id any, argsRaw json.RawMessage) Response {
 	log := logger.WithPrefix(env.Logger(), "mcp:handleSearch")
 
@@ -280,8 +287,7 @@ func handleSearch(ctx context.Context, env Env, id any, argsRaw json.RawMessage)
 	// search, and the same corpus rule: instances that show draft versions
 	// search latest for everyone, API-key clients always get latest, everyone
 	// else gets the live corpus, like anonymous site visitors.
-	siteConfig := env.SiteConfig(ctx)
-	useLatest := siteConfig.ShowDraftVersions || mcpAPIKeyAuthed(ctx)
+	useLatest := useLatestSearchCorpus(ctx, env)
 	retrieveReq := sitesearch.Request{
 		Query:          args.Query,
 		UseLatest:      useLatest,
@@ -341,23 +347,16 @@ func searchResultsText(query string, results []SearchResultItem) string {
 	return sb.String()
 }
 
+func searchableMCPNote(note *model.NoteView) bool {
+	return note != nil && !note.IsSystem() && !note.ExcludeSearch && note.MCPMethod == ""
+}
+
 func filterSearchResults(ctx context.Context, env Env, results []model.SearchResult) ([]model.SearchResult, error) {
 	filtered := make([]model.SearchResult, 0, len(results))
 	for _, r := range results {
-		if r.NoteView == nil {
+		if !searchableMCPNote(r.NoteView) {
 			continue
 		}
-		if r.NoteView.IsSystem() || r.NoteView.ExcludeSearch {
-			continue
-		}
-		// A note registered as a tool is server infrastructure: an agent gets
-		// its body from initialize or from calling the tool, so it is noise in
-		// results. The rule above only catches it when the vault happens to
-		// name it with a leading underscore.
-		if r.NoteView.MCPMethod != "" {
-			continue
-		}
-
 		ok, err := canReadMCPNote(ctx, env, r.NoteView)
 		if err != nil {
 			return nil, fmt.Errorf("check note access: %w", err)

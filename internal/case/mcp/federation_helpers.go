@@ -407,6 +407,14 @@ func rewriteFederatedResponse(localSegment string, localKBIDs []string, result *
 // shows the neighbour and posts the handoff on a button.
 const openLinkPath = "/_system/federation/open"
 
+func guestOpenURL(base string, kb *model.MCPFederationNote, href string) string {
+	if base == "" || href == "" || appresp.SamePath(href) != href {
+		return ""
+	}
+	query := url.Values{"note": {kb.Note.Path}, "path": {href}}
+	return base + openLinkPath + "?" + query.Encode()
+}
+
 // addOpenLinks gives each result a direct neighbour answered with its own note a
 // link a person can follow into that page as a guest, so an agent passes it on
 // without building anything. A result that came through a second hop gets none:
@@ -429,13 +437,16 @@ func addOpenLinks(publicURL func() string, kb *model.MCPFederationNote, result *
 	var lines []string
 	for i := range payload.Results {
 		item := &payload.Results[i]
-		if item.KBID != kb.ID || item.Federation != nil || item.Href == "" || appresp.SamePath(item.Href) != item.Href {
+		if item.KBID != kb.ID || item.Federation != nil {
 			continue
 		}
 
-		query := url.Values{"note": {kb.Note.Path}, "path": {item.Href}}
-		item.OpenURL = base + openLinkPath + "?" + query.Encode()
-		lines = append(lines, "- "+item.Title+": "+item.OpenURL)
+		link := guestOpenURL(base, kb, item.Href)
+		if link == "" {
+			continue
+		}
+		item.OpenURL = link
+		lines = append(lines, "- "+item.Title+": "+link)
 	}
 	if len(lines) == 0 {
 		return

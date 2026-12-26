@@ -137,6 +137,10 @@ const federatedAssetLinkTTL = 5 * time.Minute
 // URL and the keys this instance signs with.
 func (a *app) federationPeer(reqCtx context.Context, kbID string) (model.FederationPeer, error) {
 	nvs := a.LatestNoteViews()
+	err := mcp.CheckFederationRoute(reqCtx, nvs, kbID)
+	if err != nil {
+		return model.FederationPeer{}, err
+	}
 	if nvs == nil {
 		return model.FederationPeer{}, fmt.Errorf("federation kb %q not found", kbID)
 	}

@@ -116,11 +116,7 @@ func resolve(ctx context.Context, env Env, queryName, params string, query *stri
 	}
 
 	// A query the caller can't read must look the same as a missing one.
-	canRead, err := read(note)
-	if err != nil {
-		return nil, fmt.Errorf("failed to check query access: %w", err)
-	}
-	if !canRead {
+	if !read(note) {
 		return &model.ErrorPayload{Message: errQueryNotFound}, nil
 	}
 
@@ -216,10 +212,7 @@ func queryNotes(read canreadnote.Reader, nvs *appmodel.NoteViews, all bool) ([]b
 			continue
 		}
 
-		canRead, err := read(note)
-		if err != nil {
-			return nil, fmt.Errorf("failed to check note access: %w", err)
-		}
+		canRead := read(note)
 		if !canRead && !all {
 			continue
 		}

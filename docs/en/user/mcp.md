@@ -25,6 +25,8 @@ sequenceDiagram
 
 | Method | Description |
 |--------|-------------|
+| `list_notes()` | Browse this base without a search query, newest versions first |
+| `federated_list_notes(kb_id)` | Browse one connected base, including a nested base such as `peer/base` |
 | `search(query, short_query?, rephrased_query?, expected_answer?)` | Vector search across the knowledge base. Returns slim snippets — a heading breadcrumb and a precise `toc_path` per match, not the full table of contents |
 | `expand(pid, toc_path?, first?, last?, frontmatter?)` | Walk a note's table of contents level by level. Returns the direct children of a TOC node so you can drill down without loading the note; a section without subsections is returned in full. `first` and `last` list only that many of the oldest and newest children, for a note whose sections run into the hundreds. See [[en/user/expand]] for a detailed explanation |
 | `note_html(path, toc_path?, frontmatter?)` | Full note or a specific section. With `frontmatter: true`, also the frontmatter keys the note shares (see [[en/user/mcp#Shared frontmatter\|Shared frontmatter]]) |
@@ -33,6 +35,29 @@ sequenceDiagram
 | `editor_role()` | Answer style instructions |
 | `graphql_introspection(pattern)` | Inspect the GraphQL schema — returns types and operations matching the pattern, plus types they reference. Requires admin tools enabled on the API key. See [[en/user/agent_admin]]. |
 | `graphql_request(query, variables?)` | Execute any GraphQL query or mutation as admin. Requires admin tools enabled on the API key. See [[en/user/agent_admin]]. Example use case: [[en/user/version_requests\|recovering overwritten notes]]. |
+
+#### Browse notes without a query
+
+To see notes in `read/` whose current version the server saved on January 2 UTC, call `list_notes` with these arguments:
+
+```json
+{
+  "path_prefix": "read/",
+  "updated_since": "2026-01-02T00:00:00Z",
+  "updated_before": "2026-01-03T00:00:00Z",
+  "limit": 50
+}
+```
+
+All four filters are optional. `path_prefix` matches the start of the vault path literally, including case. Use RFC3339 timestamps: `updated_since` includes its boundary and `updated_before` excludes it. `updated_at` is the server time of the selected version, not a date from frontmatter. Only the current version appears, so a later edit can move a note out of the range. This is not a change feed.
+
+Each page contains up to `limit` notes (default 50, maximum 200), ordered by `updated_at` then `note_id`, both descending. Each call checks access again. The same notes and versions are eligible as in search.
+
+A page can be shorter than `limit` to fit the 1 MiB federation limit, including text and links. If `next_cursor` is present, pass it as `cursor` with the same filters and base, even after a short page. If a single entry cannot fit, the server returns an error rather than shortening or skipping it.
+
+Each entry in `notes` includes `note_id`, `note_path`, `title`, `preview`, `updated_at`, `version_id` and `url`. The preview contains up to 240 characters from a `description` shared through `share_frontmatter` or from the rendered note text. Pass `note_path` as `path` to `note_html` to read the note.
+
+For one connected base, call `federated_list_notes` with the same arguments and one `kb_id`, such as `peer/base`. Pass the returned `kb_id` and path to `federated_note_html`. Only a directly connected base can provide a guest link (`open_url`).
 
 #### Drill-down: search → expand → note_html
 

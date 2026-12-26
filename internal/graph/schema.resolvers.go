@@ -3666,12 +3666,7 @@ func (r *userResolver) FavoriteNotes(ctx context.Context, obj *db.User) ([]model
 			continue
 		}
 
-		readable, readErr := canRead(note)
-		if readErr != nil {
-			return nil, fmt.Errorf("failed to check note access: %w", readErr)
-		}
-
-		if !readable {
+		if !canRead(note) {
 			continue
 		}
 

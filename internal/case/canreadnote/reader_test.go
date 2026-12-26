@@ -2,6 +2,7 @@ package canreadnote_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"trip2g/internal/appreq"
@@ -11,6 +12,30 @@ import (
 
 	"github.com/stretchr/testify/require"
 )
+
+func TestNewReaderPropagatesConstructionErrors(t *testing.T) {
+	failure := errors.New("lookup failed")
+	for _, failToken := range []bool{true, false} {
+		env := &EnvMock{
+			CurrentFederatedScopeFunc: func(context.Context) ([]string, bool) {
+				return nil, false
+			},
+			CurrentUserTokenFunc: func(context.Context) (*usertoken.Data, error) {
+				if failToken {
+					return nil, failure
+				}
+				return &usertoken.Data{ID: 1}, nil
+			},
+			ListActiveUserSubgraphsFunc: func(context.Context, int64) ([]string, error) {
+				return nil, failure
+			},
+		}
+		read, class, err := canreadnote.NewReader(context.Background(), env)
+		require.ErrorIs(t, err, failure)
+		require.Nil(t, read)
+		require.Empty(t, class)
+	}
+}
 
 func TestNewReaderMatchesResolve(t *testing.T) {
 	signinSubgraph := &model.NoteSubgraph{Name: "members", RequireSignin: true}
@@ -45,7 +70,9 @@ func TestNewReaderMatchesResolve(t *testing.T) {
 		},
 		{name: "user without subscriptions", ctx: context.Background(), token: &usertoken.Data{ID: 3}, lookups: 1, class: "user:"},
 		{name: "scoped token", ctx: scoped, class: "scoped:premium.md"},
+		{name: "scoped over federated", ctx: scoped, federated: []string{"other"}, class: "scoped:premium.md"},
 		{name: "federated", ctx: context.Background(), federated: []string{"premium"}, class: "federated:premium"},
+		{name: "federated without grants", ctx: context.Background(), federated: []string{}, class: "federated:"},
 	}
 
 	for _, tt := range tests {
@@ -69,20 +96,20 @@ func TestNewReaderMatchesResolve(t *testing.T) {
 				want = append(want, ok)
 			}
 			before := len(env.ListActiveUserSubgraphsCalls())
+			scopes := len(env.CurrentFederatedScopeCalls())
 
 			read, class, err := canreadnote.NewReader(tt.ctx, env)
 			require.NoError(t, err)
 
 			var got []bool
 			for _, note := range notes {
-				ok, readErr := read(note)
-				require.NoError(t, readErr)
-				got = append(got, ok)
+				got = append(got, read(note))
 			}
 
 			require.Equal(t, want, got)
 			require.Equal(t, tt.class, class)
 			require.Equal(t, tt.lookups, len(env.ListActiveUserSubgraphsCalls())-before)
+			require.LessOrEqual(t, len(env.CurrentFederatedScopeCalls())-scopes, 1)
 		})
 	}
 }
