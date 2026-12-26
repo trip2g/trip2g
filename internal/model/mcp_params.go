@@ -1,5 +1,16 @@
 package model
 
+import "time"
+
+type MCPListNotesParams struct {
+	KBID          string     `json:"kb_id,omitempty"`
+	PathPrefix    string     `json:"path_prefix,omitempty"`
+	UpdatedSince  *time.Time `json:"updated_since,omitempty"`
+	UpdatedBefore *time.Time `json:"updated_before,omitempty"`
+	Limit         int        `json:"limit,omitempty"`
+	Cursor        string     `json:"cursor,omitempty"`
+}
+
 // One params type per MCP tool, shared by all three places a tool call passes
 // through: the local handler decoding a client's arguments, the hub decoding a
 // federated_* call, and the wire format sent to a peer. They used to be three

@@ -42,6 +42,10 @@ func (e *fedGQLEnv) MCPMetrics() *metrics.MCPMetrics     { return nil }
 func (e *fedGQLEnv) Features() features.Features         { panic("unexpected") }
 func (e *fedGQLEnv) LatestNoteViews() *model.NoteViews   { panic("unexpected") }
 func (e *fedGQLEnv) LatestNoteChunks() []model.NoteChunk { panic("unexpected") }
+func (e *fedGQLEnv) NoteCanRead(context.Context) (func(note *model.NoteView) bool, error) {
+	panic("unexpected NoteCanRead")
+}
+
 func (e *fedGQLEnv) CanReadNote(_ context.Context, _ *model.NoteView) (bool, error) {
 	panic("unexpected")
 }

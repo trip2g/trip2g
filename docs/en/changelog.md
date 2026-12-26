@@ -8,6 +8,14 @@ Older tags (`v0.2.0` and below) live in git history only.
 
 ---
 
+## Unreleased
+
+### Browse notes over MCP without a search query
+
+- **What.** `list_notes` and `federated_list_notes` list current note versions with short previews, newest first. The same visibility rules apply as in search.
+- **Why.** You can browse a folder or check recent updates without guessing a keyword. The list is not an edit history.
+- **How to use.** Call `list_notes` with `path_prefix` or a time range. For one connected base, call `federated_list_notes` with its `kb_id`. See [[en/user/mcp]].
+
 ## v0.15.0 (2026-12-07)
 
 ### A guest's 404 asks to sign in instead of looking like an error

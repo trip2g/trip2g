@@ -11,25 +11,26 @@ import (
 )
 
 // Reader answers Resolve for one viewer over many notes.
-type Reader func(note *model.NoteView) (bool, error)
+type Reader func(note *model.NoteView) bool
 
 // Class names what a Reader admits: two readers of the same Class read the
 // same notes, so a result built from one serves the other.
 type Class string
 
 // NewReader looks the viewer up once, so checking a whole vault costs one
-// subgraph lookup instead of one per note. Scoped tokens and federated
-// identities go through Resolve, which reads no DB for them.
+// subgraph lookup instead of one per note.
 func NewReader(ctx context.Context, env Env) (Reader, Class, error) {
+	if appreq.Scoped(ctx) {
+		patterns := appreq.WebhookReadPatterns(ctx)
+		return func(note *model.NoteView) bool {
+			return scopedGrant(note, patterns)
+		}, Class("scoped:" + classList(patterns)), nil
+	}
 	allowed, federated := env.CurrentFederatedScope(ctx)
-	if appreq.Scoped(ctx) || federated {
-		class := "federated:" + classList(allowed)
-		if appreq.Scoped(ctx) {
-			class = "scoped:" + classList(appreq.WebhookReadPatterns(ctx))
-		}
-		return func(note *model.NoteView) (bool, error) {
-			return Resolve(ctx, env, note)
-		}, Class(class), nil
+	if federated {
+		return func(note *model.NoteView) bool {
+			return federatedGrant(note, allowed)
+		}, Class("federated:" + classList(allowed)), nil
 	}
 
 	userToken, err := env.CurrentUserToken(ctx)
@@ -38,15 +39,13 @@ func NewReader(ctx context.Context, env Env) (Reader, Class, error) {
 	}
 
 	if userToken.IsAdmin() {
-		return func(*model.NoteView) (bool, error) {
-			return true, nil
+		return func(*model.NoteView) bool {
+			return true
 		}, "admin", nil
 	}
 
 	if userToken == nil {
-		return func(note *model.NoteView) (bool, error) {
-			return note.IsAnonymouslyReadable(), nil
-		}, "guest", nil
+		return (*model.NoteView).IsAnonymouslyReadable, "guest", nil
 	}
 
 	userSubgraphs, err := env.ListActiveUserSubgraphs(ctx, int64(userToken.ID))
@@ -54,14 +53,11 @@ func NewReader(ctx context.Context, env Env) (Reader, Class, error) {
 		return nil, "", fmt.Errorf("failed to list user subgraphs: %w", err)
 	}
 
-	return func(note *model.NoteView) (bool, error) {
+	return func(note *model.NoteView) bool {
 		if strings.HasSuffix(note.Path, ".html") {
-			return false, nil
+			return false
 		}
-		if note.IsAnonymouslyReadable() {
-			return true, nil
-		}
-		return subgraphsGrant(note, userSubgraphs), nil
+		return note.IsAnonymouslyReadable() || subgraphsGrant(note, userSubgraphs)
 	}, Class("user:" + classList(userSubgraphs)), nil
 }
 

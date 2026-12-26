@@ -237,7 +237,7 @@ soul_profile:
 		require.Nil(t, resp.Error)
 
 		result := resp.Result.(mcp.ListToolsResult)
-		require.Len(t, result.Tools, 10)
+		require.Len(t, result.Tools, 12)
 
 		var toolNames []string
 		for _, tool := range result.Tools {
@@ -245,6 +245,8 @@ soul_profile:
 		}
 		// The transport lists tools in name order, so compare as a set.
 		require.ElementsMatch(t, []string{
+			"list_notes",
+			"federated_list_notes",
 			"search",
 			"similar",
 			"note_html",
@@ -298,7 +300,7 @@ soul_profile:
 		for _, tool := range result.Tools {
 			toolNames = append(toolNames, tool.Name)
 		}
-		require.Len(t, toolNames, 11)
+		require.Len(t, toolNames, 13)
 		require.Contains(t, toolNames, "code-review")
 
 		// Dynamic tool carries description and empty schema

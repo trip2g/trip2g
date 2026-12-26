@@ -229,6 +229,69 @@ func handleFederatedSimilar(ctx context.Context, env Env, id any, argsRaw json.R
 	})
 }
 
+func uniqueListRoute(views *model.NoteViews, target *model.MCPFederationNote) bool {
+	if views == nil {
+		return false
+	}
+	var found bool
+	for _, kb := range views.MCPFederationNotes {
+		if kb == nil || kb.ID != target.ID {
+			continue
+		}
+		if found || kb != target {
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+func handleFederatedListNotes(ctx context.Context, env Env, id any, raw json.RawMessage) Response {
+	args, errResp := listNotesParams(raw, id)
+	if errResp != nil {
+		return *errResp
+	}
+	for _, segment := range strings.Split(args.KBID, "/") {
+		if strings.TrimSpace(segment) == "" {
+			return errorResponse(id, ErrCodeInvalidParams, "one kb_id is required")
+		}
+	}
+	target, errResp := resolveFederatedKB(ctx, env, id, args.KBID)
+	if errResp != nil {
+		return *errResp
+	}
+	if !uniqueListRoute(env.LatestNoteViews(), target.kb) {
+		return errorResponse(id, ErrCodeInvalidParams, "kb_id does not identify a unique route")
+	}
+	result, errResp := callResolvedKB(ctx, env, id, target, func(client model.Federation, rest string) (model.FederationResult, error) {
+		params := args.MCPListNotesParams
+		params.KBID = rest
+		if rest == "" {
+			return client.ListNotes(ctx, params)
+		}
+		return client.FederatedListNotes(ctx, params)
+	})
+	if errResp != nil {
+		return *errResp
+	}
+	var page ListNotesPayload
+	err := json.Unmarshal(result.StructuredContent, &page)
+	if result.IsError || err != nil || page.Notes == nil {
+		return successResponse(id, federationResultToToolResult(result))
+	}
+	base := strings.TrimRight(env.PublicURL(), "/")
+	card := func(i int) ListedNote {
+		item := page.Notes[i]
+		item.KBID = args.KBID
+		item.OpenURL = ""
+		if target.rest == "" {
+			item.OpenURL = guestOpenURL(base, target.kb, item.Href)
+		}
+		return item
+	}
+	return listNotesResponse(id, len(page.Notes), page.NextCursor, card)
+}
+
 func handleFederatedNoteHTML(ctx context.Context, env Env, id any, argsRaw json.RawMessage) Response {
 	args, errResp := unmarshalArgs[model.MCPNoteHTMLParams](argsRaw, id, "federated_note_html")
 	if errResp != nil {

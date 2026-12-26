@@ -250,6 +250,7 @@ func Load(options Options) (*model.NoteViews, error) {
 
 		page.PathID = ps.src.PathID
 		page.VersionID = ps.src.VersionID
+		page.VersionCreatedAt = ps.src.CreatedAt
 		page.CreatedAt = ps.src.CreatedAt
 		page.ExtractCreatedAt(time.UTC)
 

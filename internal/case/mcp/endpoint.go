@@ -483,6 +483,7 @@ Client config (Claude Desktop / Claude Code / Cursor / Copilot / Gemini CLI):
   }
 
 Tools:
+  list_notes, federated_list_notes — browse this base or one kb_id, newest first.
   search, note_html, expand, similar — search this base and read it, whole notes
     or one section at a time (toc_path), or one chunk (match_id).
   federated_search, federated_note_html, federated_expand, federated_similar,

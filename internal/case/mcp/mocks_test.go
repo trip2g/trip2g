@@ -113,6 +113,9 @@ var _ mcp.Env = &EnvMock{}
 //			MCPServerNameFunc: func() string {
 //				panic("mock out the MCPServerName method")
 //			},
+//			NoteCanReadFunc: func(ctx context.Context) (func(note *model.NoteView) bool, error) {
+//				panic("mock out the NoteCanRead method")
+//			},
 //			NoteURLFunc: func(note *model.NoteView) string {
 //				panic("mock out the NoteURL method")
 //			},
@@ -233,6 +236,9 @@ type EnvMock struct {
 
 	// MCPServerNameFunc mocks the MCPServerName method.
 	MCPServerNameFunc func() string
+
+	// NoteCanReadFunc mocks the NoteCanRead method.
+	NoteCanReadFunc func(ctx context.Context) (func(note *model.NoteView) bool, error)
 
 	// NoteURLFunc mocks the NoteURL method.
 	NoteURLFunc func(note *model.NoteView) string
@@ -410,6 +416,11 @@ type EnvMock struct {
 		// MCPServerName holds details about calls to the MCPServerName method.
 		MCPServerName []struct {
 		}
+		// NoteCanRead holds details about calls to the NoteCanRead method.
+		NoteCanRead []struct {
+			// Ctx is the ctx argument value.
+			Ctx context.Context
+		}
 		// NoteURL holds details about calls to the NoteURL method.
 		NoteURL []struct {
 			// Note is the note argument value.
@@ -497,6 +508,7 @@ type EnvMock struct {
 	lockLogger                             sync.RWMutex
 	lockMCPMetrics                         sync.RWMutex
 	lockMCPServerName                      sync.RWMutex
+	lockNoteCanRead                        sync.RWMutex
 	lockNoteURL                            sync.RWMutex
 	lockOpenAI                             sync.RWMutex
 	lockPublicURL                          sync.RWMutex
@@ -1423,6 +1435,38 @@ func (mock *EnvMock) MCPServerNameCalls() []struct {
 	mock.lockMCPServerName.RLock()
 	calls = mock.calls.MCPServerName
 	mock.lockMCPServerName.RUnlock()
+	return calls
+}
+
+// NoteCanRead calls NoteCanReadFunc.
+func (mock *EnvMock) NoteCanRead(ctx context.Context) (func(note *model.NoteView) bool, error) {
+	if mock.NoteCanReadFunc == nil {
+		panic("EnvMock.NoteCanReadFunc: method is nil but Env.NoteCanRead was just called")
+	}
+	callInfo := struct {
+		Ctx context.Context
+	}{
+		Ctx: ctx,
+	}
+	mock.lockNoteCanRead.Lock()
+	mock.calls.NoteCanRead = append(mock.calls.NoteCanRead, callInfo)
+	mock.lockNoteCanRead.Unlock()
+	return mock.NoteCanReadFunc(ctx)
+}
+
+// NoteCanReadCalls gets all the calls that were made to NoteCanRead.
+// Check the length with:
+//
+//	len(mockedEnv.NoteCanReadCalls())
+func (mock *EnvMock) NoteCanReadCalls() []struct {
+	Ctx context.Context
+} {
+	var calls []struct {
+		Ctx context.Context
+	}
+	mock.lockNoteCanRead.RLock()
+	calls = mock.calls.NoteCanRead
+	mock.lockNoteCanRead.RUnlock()
 	return calls
 }
 

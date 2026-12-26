@@ -9,6 +9,8 @@ import (
 )
 
 type Federation interface {
+	ListNotes(ctx context.Context, params MCPListNotesParams) (FederationResult, error)
+	FederatedListNotes(ctx context.Context, params MCPListNotesParams) (FederationResult, error)
 	Search(ctx context.Context, params MCPSearchParams) (FederationResult, error)
 	Similar(ctx context.Context, params MCPSimilarParams) (FederationResult, error)
 	NoteHTML(ctx context.Context, params MCPNoteHTMLParams) (FederationResult, error)
@@ -27,6 +29,8 @@ type Federation interface {
 type FederationClientFactory interface {
 	FederationClient(ctx context.Context, kbID string) (Federation, error)
 }
+
+const FederationMaxResponseBody = 1 << 20
 
 type FederationPeer struct {
 	KBID   string

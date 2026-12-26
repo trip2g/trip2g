@@ -19,9 +19,8 @@ import (
 )
 
 const (
-	defaultTimeout         = 2 * time.Second
-	defaultMaxResponseBody = 1 << 20
-	userAgent              = "trip2g-federation/1.0"
+	defaultTimeout = 2 * time.Second
+	userAgent      = "trip2g-federation/1.0"
 )
 
 type Client struct {
@@ -38,7 +37,7 @@ func NewClient(peer model.FederationPeer, http *fasthttp.Client, devMode bool, t
 	}
 	if http == nil {
 		http = &fasthttp.Client{
-			MaxResponseBodySize: defaultMaxResponseBody,
+			MaxResponseBodySize: model.FederationMaxResponseBody,
 		}
 		if !devMode {
 			http.DialTimeout = ssrfsafe.DialTimeout
@@ -49,6 +48,14 @@ func NewClient(peer model.FederationPeer, http *fasthttp.Client, devMode bool, t
 		http:    http,
 		timeout: timeout,
 	}
+}
+
+func (c *Client) ListNotes(ctx context.Context, params model.MCPListNotesParams) (model.FederationResult, error) {
+	return c.callTool(ctx, "list_notes", params)
+}
+
+func (c *Client) FederatedListNotes(ctx context.Context, params model.MCPListNotesParams) (model.FederationResult, error) {
+	return c.callTool(ctx, "federated_list_notes", params)
 }
 
 func (c *Client) Search(ctx context.Context, params model.MCPSearchParams) (model.FederationResult, error) {
@@ -221,7 +228,7 @@ func (c *Client) do(
 
 	httpClient := c.http
 	if httpClient == nil {
-		httpClient = &fasthttp.Client{MaxResponseBodySize: defaultMaxResponseBody}
+		httpClient = &fasthttp.Client{MaxResponseBodySize: model.FederationMaxResponseBody}
 	}
 	if err := httpClient.DoTimeout(req, resp, timeout); err != nil {
 		return nil, fmt.Errorf("post json: %w", err)

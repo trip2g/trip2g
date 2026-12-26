@@ -30,6 +30,10 @@ func (e *gqlRequestEnv) MCPMetrics() *metrics.MCPMetrics     { return nil }
 func (e *gqlRequestEnv) Features() features.Features         { panic("unexpected") }
 func (e *gqlRequestEnv) LatestNoteViews() *model.NoteViews   { panic("unexpected") }
 func (e *gqlRequestEnv) LatestNoteChunks() []model.NoteChunk { panic("unexpected") }
+func (e *gqlRequestEnv) NoteCanRead(context.Context) (func(note *model.NoteView) bool, error) {
+	panic("unexpected NoteCanRead")
+}
+
 func (e *gqlRequestEnv) CanReadNote(_ context.Context, _ *model.NoteView) (bool, error) {
 	panic("unexpected")
 }

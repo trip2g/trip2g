@@ -27,6 +27,14 @@ type federationMock struct {
 	federatedInstructionsFunc func(ctx context.Context, params appmodel.MCPInstructionsParams) (appmodel.FederationResult, error)
 }
 
+func (m *federationMock) ListNotes(context.Context, appmodel.MCPListNotesParams) (appmodel.FederationResult, error) {
+	panic("unexpected ListNotes call")
+}
+
+func (m *federationMock) FederatedListNotes(context.Context, appmodel.MCPListNotesParams) (appmodel.FederationResult, error) {
+	panic("unexpected FederatedListNotes call")
+}
+
 func (m *federationMock) Search(ctx context.Context, params appmodel.MCPSearchParams) (appmodel.FederationResult, error) {
 	if m.searchFunc == nil {
 		panic("unexpected Search call")

@@ -25,16 +25,12 @@ func Resolve(ctx context.Context, env Env, note *model.NoteView) (bool, error) {
 	// consumer (note resolver, similarNotes, etc.) is covered automatically.
 	// Fail-closed: scoped token with empty read_patterns denies all reads.
 	if appreq.Scoped(ctx) {
-		rp := appreq.WebhookReadPatterns(ctx)
-		return len(rp) > 0 && webhookutil.MatchesAny(note.Path, rp), nil
+		return scopedGrant(note, appreq.WebhookReadPatterns(ctx)), nil
 	}
 
 	// Federated identity: scope strictly by AllowedSubgraphs, no admin, no DB.
 	if allowed, ok := env.CurrentFederatedScope(ctx); ok {
-		if strings.HasSuffix(note.Path, ".html") {
-			return false, nil
-		}
-		return ResolveWithSubgraphs(ctx, env, note, allowed)
+		return federatedGrant(note, allowed), nil
 	}
 
 	userToken, err := env.CurrentUserToken(ctx)
@@ -67,6 +63,14 @@ func Resolve(ctx context.Context, env Env, note *model.NoteView) (bool, error) {
 	}
 
 	return subgraphsGrant(note, userSubgraphs), nil
+}
+
+func scopedGrant(note *model.NoteView, patterns []string) bool {
+	return len(patterns) > 0 && webhookutil.MatchesAny(note.Path, patterns)
+}
+
+func federatedGrant(note *model.NoteView, allowed []string) bool {
+	return !strings.HasSuffix(note.Path, ".html") && CanReadWithSubgraphs(note, allowed)
 }
 
 // subgraphsGrant is the verdict for a signed-in non-admin on a note that is
